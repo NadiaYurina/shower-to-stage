@@ -226,3 +226,13 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
   #voice-card .action { width: 100%; text-align: center; }
 }
 [data-panel="/games"] img { float: right; width: clamp(132px, 30vw, 260px); height: auto; margin: 0 0 12px 16px; }
+#birdsong { flex: none; padding-bottom: 32px; }
+#bird-intro { display: flow-root; }
+#bird-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#bird-status:not(:empty) { flex: 1 1 225px; }
+#bird-status:empty { display: none; }
+#flight { height: clamp(230px, 49dvh, 470px); border-radius: 22px; margin-bottom: 16px; }
+#catalog:has(#flight:not([hidden])) #cover { display: none; }
+#flight-hud { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-variant-numeric:tabular-nums; }
+#hearts { color:var(--accent); font-size:23px; letter-spacing:2px; }
+#lead { width:clamp(50px,16vw,190px); vertical-align:middle; }
