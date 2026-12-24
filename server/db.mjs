@@ -25,6 +25,9 @@ const STEPS = [`
   CREATE TABLE songs (slug TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, voices TEXT NOT NULL,
     author INTEGER REFERENCES users ON DELETE SET NULL, created INTEGER NOT NULL) STRICT;
   CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+`, `
+  ALTER TABLE songs ADD COLUMN open INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE favorites (user INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, slug TEXT NOT NULL, PRIMARY KEY (user, slug)) STRICT;
 `];
 
 export async function hashPassword(password) {
@@ -117,20 +120,20 @@ export class Store {
   }
   voices(user) { return this.all("SELECT low, comfort, high, created FROM voices WHERE user = ? ORDER BY id DESC LIMIT 10", user); }
 
-  songs() { return this.all("SELECT slug, title, artist, voices FROM songs ORDER BY slug").map((song) => ({ ...song, voices: JSON.parse(song.voices) })); }
+  songs() { return this.all("SELECT slug, title, artist, voices, open FROM songs ORDER BY slug").map((song) => ({ ...song, voices: JSON.parse(song.voices), open: song.open === 1 })); }
+  /** An open song plays without signing in. */
+  isOpen(slug) { return this.get("SELECT open FROM songs WHERE slug = ?", slug)?.open === 1; }
+  openSong(slug, open) { return this.run("UPDATE songs SET open = ? WHERE slug = ?", open ? 1 : 0, slug).changes > 0; }
+
+  favorites(user) { return this.all("SELECT slug FROM favorites WHERE user = ? ORDER BY slug", user).map(({ slug }) => slug); }
+  setFavorite(user, slug, on) {
+    if (!on) this.run("DELETE FROM favorites WHERE user = ? AND slug = ?", user, slug);
+    else this.run("INSERT OR IGNORE INTO favorites (user, slug) SELECT ?, slug FROM songs WHERE slug = ?", user, slug);
+  }
   saveSong({ slug, title, artist, voices }, author = null) {
     this.run(`INSERT INTO songs (slug, title, artist, voices, author, created) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT (slug) DO UPDATE SET title = excluded.title, artist = excluded.artist, voices = excluded.voices, author = coalesce(excluded.author, author)`,
     slug, title, artist, JSON.stringify(voices), author, Date.now());
   }
   removeSong(slug) { return this.run("DELETE FROM songs WHERE slug = ?", slug).changes > 0; }
-
-  /** The invitation code; fresh replaces it, and the old link stops working. */
-  invite(fresh = false) {
-    const saved = this.get("SELECT value FROM settings WHERE name = 'invite'")?.value;
-    if (saved && !fresh) return saved;
-    const value = code(12);
-    this.run("INSERT INTO settings (name, value) VALUES ('invite', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", value);
-    return value;
-  }
 }

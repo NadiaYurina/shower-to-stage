@@ -10,12 +10,13 @@
     <p id="fatal" role="alert"></p>
     <p id="signed-out" role="alert" hidden>Your session has expired. Download the recordings you need, then <a href="">sign in again</a>.</p>
     <form id="sign" hidden>
+      <a class="back" href="#">← Catalog</a>
       <h1>Shower to Stage</h1>
       <h2 id="sign-title"></h2>
       <p id="sign-about"></p>
       <label>Name <input id="sign-name" name="username" autocomplete="username" maxlength="40" required /></label>
       <label>Password <input id="sign-password" name="password" type="password" maxlength="200" required /></label>
-      <label id="sign-invite-row"><span id="sign-invite-name"></span> <input id="sign-invite" autocomplete="off" /></label>
+      <label id="sign-code-row">Admin code <input id="sign-code" autocomplete="off" /></label>
       <p id="sign-error" role="alert"></p>
       <button id="sign-go"></button>
       <button id="sign-other" type="button" class="quiet"></button>
@@ -23,6 +24,7 @@
     <section id="catalog" hidden>
       <header>
         <h1>Shower to Stage</h1>
+        <a id="me-in" class="back" href="#/sign">Sign in</a>
         <div id="me" hidden><span id="me-name"></span><a id="me-admin" href="#/admin" hidden>Songs and people</a><button id="me-password" class="link">Change password</button><button id="me-out" class="link">Log out</button></div>
       </header>
       <form id="password-form" hidden>
@@ -35,7 +37,7 @@
         <a class="action" id="voice-open" href="#/voice">Test my voice</a>
       </aside>
       <input id="search" type="search" placeholder="Song or artist" aria-label="Find a song" autocomplete="off" />
-      <p id="found" role="status">Loading…</p>
+      <div class="buttons"><p id="found" role="status">Loading…</p><button id="favorites" class="quiet" aria-pressed="false">★ Favorites</button></div>
       <nav id="list" class="songs" aria-label="Songs"></nav>
     </section>
     <section id="admin" hidden>
@@ -43,9 +45,6 @@
       <p id="admin-note" role="status"></p>
       <label id="upload"><strong>Upload songs</strong><span>Drop .song.zip files here or click to choose. The prepare.sh script makes them on your computer.</span><input id="upload-files" type="file" accept=".zip,application/zip" multiple /></label>
       <ul id="upload-list" class="rows"></ul>
-      <h2>Invitation</h2>
-      <p>People can sign up with this link: <code id="invite-link"></code></p>
-      <div class="buttons"><button id="invite-copy" class="quiet">Copy</button><button id="invite-new" class="quiet">Replace link</button></div>
       <h2>People</h2>
       <ul id="admin-users" class="rows"></ul>
       <h2>Key for the script</h2>

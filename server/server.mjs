@@ -12,10 +12,9 @@ import { BundleError, FILES, SLUG, unpack } from "./bundle.mjs";
 import { describe, summary } from "./catalog.mjs";
 import { code, Store } from "./db.mjs";
 
-const { PORT = "3000", REGISTRATION = "invite", TRUST_PROXY = "", MAX_SONG_MB = "200" } = process.env;
+const { PORT = "3000", TRUST_PROXY = "", MAX_SONG_MB = "200" } = process.env;
 const DATA = resolve(process.env.DATA_DIR ?? "data"), PUBLIC = resolve(process.env.PUBLIC_DIR ?? "public");
 const SONGS = join(DATA, "songs"), TEMP = join(DATA, "tmp"), MAX_SONG = Number(MAX_SONG_MB) * 1024 * 1024;
-if (!["invite", "open"].includes(REGISTRATION)) throw new Error("REGISTRATION must be invite or open");
 if (!(MAX_SONG > 0)) throw new Error("MAX_SONG_MB must be a number above zero");
 
 mkdirSync(DATA, { recursive: true });
@@ -70,12 +69,12 @@ function network(ip) {
   return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":");
 }
 
-/** Failed sign-ins and sign-ups: at most TRIES per address in WINDOW ms. There is no limit per name: a stranger could use it to lock out the admin. */
+/** Failed sign-ins and all sign-ups: at most TRIES per address in WINDOW ms. There is no limit per name: a stranger could use it to lock out the admin. */
 const TRIES = 10, WINDOW = 10 * 60_000, BUSY = 8, REMEMBERED = 20_000;
 const failures = new Map();
 let checking = 0;
 /** Password checks are slow on purpose, so the attempt is counted up front: parallel requests cannot get around the limit. */
-async function guarded(ip, work) {
+async function guarded(ip, work, refund = true) {
   const from = network(ip), now = Date.now();
   let seen = failures.get(from);
   if (!seen || seen.until < now) {
@@ -91,7 +90,7 @@ async function guarded(ip, work) {
   checking++;
   try {
     const result = await work();
-    seen.count--;
+    if (refund) seen.count--;
     return result;
   } finally { checking--; }
 }
@@ -138,21 +137,20 @@ const checkPassword = (password) => {
   if (typeof password !== "string" || password.length < 8 || password.length > 200) refuse(400, "Password: 8 to 200 characters.");
   return password;
 };
-const about = (user) => ({ id: user.id, name: user.name, role: user.role, voices: store.voices(user.id) });
+const about = (user) => ({ id: user.id, name: user.name, role: user.role, voices: store.voices(user.id), favorites: store.favorites(user.id) });
 const enter = (req, res, user, { key, seconds } = store.startSession(user.id)) => {
   send(res, 200, { user: about(user) }, cookie(req, key, seconds));
 };
 
-async function register(req, res, { name, password, invite }) {
+async function register(req, res, { name, password, code: given }) {
   if (typeof name !== "string" || !/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,39}$/u.test(name.trim())) refuse(400, "Name: 2 to 40 letters or digits.");
   checkPassword(password);
-  const given = typeof invite === "string" ? invite.trim() : "";
   const user = await guarded(address(req), async () => {
     const first = !store.hasAdmin;
-    const allowed = () => (first ? !store.hasAdmin && same(given, setupCode) : REGISTRATION === "open" || same(given, store.invite()));
-    if (!allowed()) refuse(403, first ? "An admin must sign up first: the code is in the server log." : "The invitation code is wrong.");
+    const allowed = () => !first || (!store.hasAdmin && typeof given === "string" && same(given.trim(), setupCode));
+    if (!allowed()) refuse(403, "An admin must sign up first: the code is in the server log.");
     return await store.addUser(name, password, first ? "admin" : "user", allowed) ?? refuse(409, "This name is already taken.");
-  });
+  }, false);
   enter(req, res, user);
 }
 
@@ -210,20 +208,27 @@ async function api(req, res, path, query) {
   const small = req.method === "POST" && route !== "POST /api/songs" ? await body(req) : {};
   const { user, key, token } = signedIn(req);
   if (req.method !== "GET" && !token && !ownPage(req)) refuse(403, "Reload the page.");
-  if (route === "GET /api/me") return send(res, 200, { user: user ? about(user) : null, setup: !store.hasAdmin, registration: REGISTRATION });
+  if (route === "GET /api/me") return send(res, 200, { user: user ? about(user) : null, setup: !store.hasAdmin });
   if (route === "POST /api/register") return register(req, res, small);
   if (route === "POST /api/login") return login(req, res, small);
+  // The catalog is visible to everyone; whether a song plays without signing in is decided per song.
+  if (route === "GET /api/songs") return send(res, 200, store.songs());
   if (!user) refuse(401, "Sign in again.");
   // A script key can only upload songs: a leaked key cannot create a new admin.
-  if (token && !["GET /api/songs", "POST /api/songs"].includes(route)) refuse(403, "This key can only upload songs.");
+  if (token && route !== "POST /api/songs") refuse(403, "This key can only upload songs.");
   switch (route) {
-    case "GET /api/songs": return send(res, 200, store.songs());
     case "POST /api/logout": store.endSession(key); return send(res, 200, {}, cookie(req, "", 0));
     case "POST /api/me/voice": {
       const { low, comfort, high } = small;
       if (![low, comfort, high].every(isNote) || low > comfort || comfort > high) refuse(400, "The voice range is malformed.");
       store.addVoice(user.id, { low, comfort, high });
       return send(res, 201, { voices: store.voices(user.id) });
+    }
+    case "POST /api/me/favorites": {
+      const { slug, on } = small;
+      if (typeof slug !== "string" || typeof on !== "boolean") refuse(400, "The request cannot be read.");
+      store.setFavorite(user.id, slug, on);
+      return send(res, 200, { favorites: store.favorites(user.id) });
     }
     case "POST /api/me/password": {
       const { old, password } = small;
@@ -237,6 +242,11 @@ async function api(req, res, path, query) {
   if (user.role !== "admin") refuse(403, "Only an admin can do this.");
   switch (route) {
     case "POST /api/songs": return upload(req, res, query.get("replace") === "1");
+    case "POST /api/songs/:id": {
+      if (typeof small.open !== "boolean") refuse(400, "The request cannot be read.");
+      if (!store.openSong(id, small.open)) refuse(404, "There is no such song.");
+      return send(res, 200, {});
+    }
     case "DELETE /api/songs/:id": {
       if (!SLUG.test(id) || !store.removeSong(id)) refuse(404, "There is no such song.");
       const gone = join(TEMP, randomBytes(8).toString("hex"));
@@ -259,8 +269,6 @@ async function api(req, res, path, query) {
       if (!await store.setPassword(Number(id), password, () => signedIn(req).user?.role === "admin")) refuse(404, "There is no such user.");
       return send(res, 200, { password });
     }
-    case "GET /api/invite": return send(res, 200, { invite: store.invite() });
-    case "POST /api/invite": return send(res, 200, { invite: store.invite(true) });
     case "POST /api/token": return send(res, 201, { token: store.startSession(user.id, "token").key });
   }
   refuse(404, "There is no such address.");
@@ -312,9 +320,8 @@ const server = createServer(async (req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD") refuse(405, "This method is not allowed.");
     if (path.startsWith("/songs/")) {
       // A script key does not open songs: it only uploads them.
-      const { user, token } = signedIn(req);
-      if (!user || token) refuse(401, "Sign in again.");
-      const [, , slug, name, ...rest] = path.split("/");
+      const { user, token } = signedIn(req), [, , slug, name, ...rest] = path.split("/");
+      if ((!user || token) && !store.isOpen(slug)) refuse(401, "Sign in to open this song.");
       if (!SLUG.test(slug) || !FILES.includes(name) || rest.length) refuse(404, "There is no such song.");
       return file(req, res, SONGS, `/${slug}/${name}`);
     }

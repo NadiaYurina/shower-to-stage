@@ -8,7 +8,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", classNam
   return Object.assign(document.createElement(tag), { textContent: text, className });
 }
 
-/** Admin section: songs, people, the invite and the key for the script. */
+/** Admin section: songs, people and the key for the script. */
 export class AdminPage {
   private readonly $: Find;
   private readonly me: User;
@@ -25,8 +25,6 @@ export class AdminPage {
     drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
     drop.addEventListener("dragleave", () => drop.classList.remove("over"));
     drop.addEventListener("drop", (event) => { event.preventDefault(); drop.classList.remove("over"); this.add([...event.dataTransfer?.files ?? []]); });
-    $("invite-copy").addEventListener("click", () => void this.act(async () => { await navigator.clipboard.writeText($("invite-link").textContent!); return "Link copied."; }));
-    this.twice($<HTMLButtonElement>("invite-new"), "The old link will stop working. Replace?", async () => { this.showInvite(await api("POST", "invite", {})); return "The new link is ready."; });
     this.twice($<HTMLButtonElement>("token-new"), "The previous key will stop working. Create?", async () => {
       $("token").textContent = (await api<{ token: string }>("POST", "token", {})).token;
       return "The key is shown only once, so save it.";
@@ -37,23 +35,18 @@ export class AdminPage {
     this.$("admin-note").textContent = this.$("token").textContent = "";
     this.showSongs(songs);
     void this.act(async () => {
-      const [people, invite] = await Promise.all([api<Person[]>("GET", "users"), api<{ invite: string }>("GET", "invite")]);
-      this.showPeople(people);
-      this.showInvite(invite);
+      this.showPeople(await api<Person[]>("GET", "users"));
     });
   }
 
   showSongs(songs: Entry[]): void {
-    this.$("admin-songs").replaceChildren(...songs.map(({ slug, title, artist }) => {
-      const row = make("li"), remove = make("button", "Delete", "quiet");
+    this.$("admin-songs").replaceChildren(...songs.map(({ slug, title, artist, open }) => {
+      const row = make("li"), remove = make("button", "Delete", "quiet"), access = make("button", open ? "Close to guests" : "Open to guests", "quiet");
+      access.addEventListener("click", () => void this.act(async () => { await api("POST", `songs/${slug}`, { open: !open }); await this.changed(); return open ? `“${title}” now needs signing in.` : `“${title}” now plays without signing in.`; }));
       this.twice(remove, "Really delete?", async () => { await api("DELETE", `songs/${slug}`); await this.changed(); return `“${title}” deleted.`; });
-      row.append(make("span", `${artist} - ${title}`), remove);
+      row.append(make("span", `${artist} - ${title}`), access, remove);
       return row;
     }));
-  }
-
-  private showInvite({ invite }: { invite: string }): void {
-    this.$("invite-link").textContent = `${location.origin}/#invite=${invite}`;
   }
 
   private showPeople(people: Person[]): void {

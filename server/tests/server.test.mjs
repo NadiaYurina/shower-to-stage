@@ -33,7 +33,7 @@ const person = () => {
   };
 };
 const admin = person(), user = person(), stranger = person();
-let bundle, invite;
+let bundle;
 /** Repacks the song with a change: for damaged files. */
 const repack = (python) => {
   const out = join(work, "bad.zip");
@@ -57,30 +57,30 @@ before(async () => {
 });
 after(async () => { await stop(); rmSync(work, { recursive: true }); });
 
-test("nothing is visible without signing in, internal files are not served", async () => {
-  assert.deepEqual((await stranger("GET", "/api/me")).json, { user: null, setup: true, registration: "invite" });
-  for (const path of ["/api/songs", "/api/users", "/songs/demo-beeps/song.json", "/api/net"]) assert.equal((await stranger("GET", path)).status, 401, path);
+test("without signing in only the page and the catalog are visible, internal files are not served", async () => {
+  assert.deepEqual((await stranger("GET", "/api/me")).json, { user: null, setup: true });
+  assert.deepEqual((await stranger("GET", "/api/songs")).json, []);
+  for (const path of ["/api/users", "/songs/demo-beeps/song.json", "/api/net"]) assert.equal((await stranger("GET", path)).status, 401, path);
   for (const path of ["/app.db", "/..%2fdata%2fapp.db", "/server.mjs"]) assert.equal((await stranger("GET", path)).status, 404, path);
   assert.equal((await stranger("GET", "/%")).status, 400);
   assert.equal((await stranger("GET", "/")).status, 200);
 });
 
-test("the first admin signs up with the code, others by invitation", async () => {
-  assert.equal((await person()("POST", "/api/register", { name: "Sly", password: "password1", invite: "" })).status, 403);
-  const first = await admin("POST", "/api/register", { name: "Admin", password: "password1", invite: SETUP });
+test("the first admin signs up with the code, others freely", async () => {
+  assert.equal((await person()("POST", "/api/register", { name: "Sly", password: "password1", code: "" })).status, 403);
+  const first = await admin("POST", "/api/register", { name: "Admin", password: "password1", code: SETUP });
   assert.equal(first.json.user.role, "admin");
   assert.match(first.set, /HttpOnly; SameSite=Lax/);
-  assert.equal((await person()("POST", "/api/register", { name: "Second", password: "password1", invite: SETUP })).status, 403, "the admin code works once");
-  invite = (await admin("GET", "/api/invite")).json.invite;
-  const joined = await user("POST", "/api/register", { name: "Singer", password: "password2", invite }, { headers: { "x-forwarded-proto": "https" } });
+  assert.equal((await person()("POST", "/api/register", { name: "Second", password: "password1", code: SETUP })).json.user.role, "user", "the admin code works once");
+  const joined = await user("POST", "/api/register", { name: "Singer", password: "password2" }, { headers: { "x-forwarded-proto": "https" } });
   assert.equal(joined.json.user.role, "user");
   assert.match(joined.set, /Secure/);
-  assert.equal((await person()("POST", "/api/register", { name: " singer ", password: "password3", invite })).status, 409, "names ignore case");
-  assert.equal((await person()("POST", "/api/register", { name: "Who", password: "short", invite })).status, 400);
+  assert.equal((await person()("POST", "/api/register", { name: " singer ", password: "password3" })).status, 409, "names ignore case");
+  assert.equal((await person()("POST", "/api/register", { name: "Who", password: "short" })).status, 400);
 });
 
 test("parallel sign-ups do not create two people with one name", async () => {
-  const answers = await Promise.all(Array.from({ length: 4 }, () => person()("POST", "/api/register", { name: "Double", password: "password1", invite })));
+  const answers = await Promise.all(Array.from({ length: 4 }, () => person()("POST", "/api/register", { name: "Double", password: "password1" })));
   assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409, 409, 409]);
 });
 
@@ -90,7 +90,7 @@ test("sign-in, foreign sites and guessing", async () => {
   assert.equal((await again("POST", "/api/logout", {}, { origin: "https://example.com" })).status, 403);
   assert.equal((await again("POST", "/api/logout", {}, { origin: "" })).status, 403);
   assert.equal((await again("POST", "/api/logout", {})).status, 200);
-  assert.equal((await again("GET", "/api/songs")).status, 401);
+  assert.equal((await again("GET", "/api/me")).json.user, null);
   const thief = person(), tries = [];
   for (let i = 0; i < 12; i++) tries.push((await thief("POST", "/api/login", { name: "Singer", password: `wrong${i}` })).status);
   assert.deepEqual([tries.filter((s) => s === 401).length, tries.filter((s) => s === 429).length], [10, 2]);
@@ -105,11 +105,17 @@ test("one IPv6 network shares one limit, however the address is written", async 
   assert.equal(await from("2001:db8:0:1::1"), 401, "another network");
 });
 
+test("one address cannot create accounts without end", async () => {
+  const eager = person(), seen = [];
+  for (let i = 0; i < 11; i++) seen.push((await eager("POST", "/api/register", { name: `Eager ${i}`, password: "password1" })).status);
+  assert.deepEqual([seen.filter((s) => s === 200).length, seen.at(-1)], [10, 429]);
+});
+
 test("a regular user manages nothing", async () => {
-  for (const [method, path] of [["GET", "/api/users"], ["GET", "/api/invite"], ["POST", "/api/invite"], ["POST", "/api/token"], ["DELETE", "/api/songs/demo-beeps"], ["POST", "/api/users/2"], ["DELETE", "/api/users/1"], ["POST", "/api/users/1/password"]]) {
+  for (const [method, path] of [["GET", "/api/users"], ["POST", "/api/token"], ["DELETE", "/api/songs/demo-beeps"], ["POST", "/api/songs/demo-beeps"], ["POST", "/api/users/2"], ["DELETE", "/api/users/1"], ["POST", "/api/users/1/password"]]) {
     assert.equal((await user(method, path, method === "POST" ? { role: "admin" } : undefined)).status, 403, `${method} ${path}`);
   }
-  assert.equal((await user("POST", "/api/songs", readFileSync(bundle))).status, 403);
+  assert.equal((await user("POST", "/api/songs")).status, 403);
 });
 
 test("an admin uploads a song, a user listens to it", async () => {
@@ -122,6 +128,27 @@ test("an admin uploads a song, a user listens to it", async () => {
   assert.equal((await user("GET", "/songs/demo-beeps/vocals.m4a", undefined, { headers: { "if-none-match": headers.get("etag") } })).status, 304);
   assert.equal((await admin("POST", "/api/songs", readFileSync(bundle))).status, 409);
   assert.equal((await admin("POST", "/api/songs?replace=1", readFileSync(bundle))).status, 201);
+});
+
+test("a guest sings only open songs, favorites need an account", async () => {
+  const guest = person(), song = "/songs/demo-beeps/song.json";
+  assert.deepEqual((await guest("GET", "/api/songs")).json.map((s) => [s.slug, s.open]), [["demo-beeps", true]]);
+  assert.equal((await guest("GET", song)).status, 200, "a song is open from the start");
+  assert.equal((await admin("POST", "/api/songs/demo-beeps", { open: false })).status, 200);
+  assert.equal((await guest("GET", song)).status, 401);
+  assert.equal((await admin("POST", "/api/songs?replace=1", readFileSync(bundle))).status, 201);
+  assert.equal((await guest("GET", song)).status, 401, "a new version stays closed");
+  assert.equal((await user("GET", song)).status, 200);
+  assert.equal((await admin("POST", "/api/songs/demo-beeps", { open: true })).status, 200);
+  assert.equal((await guest("GET", song)).status, 200);
+  assert.equal((await admin("POST", "/api/songs/none", { open: true })).status, 404);
+  assert.equal((await guest("POST", "/api/me/voice", { low: 43, comfort: 48, high: 65 })).status, 401);
+  assert.equal((await guest("POST", "/api/me/favorites", { slug: "demo-beeps", on: true })).status, 401);
+  assert.deepEqual((await user("POST", "/api/me/favorites", { slug: "none", on: true })).json, { favorites: [] });
+  assert.deepEqual((await user("POST", "/api/me/favorites", { slug: "demo-beeps", on: true })).json, { favorites: ["demo-beeps"] });
+  assert.deepEqual((await user("GET", "/api/me")).json.user.favorites, ["demo-beeps"]);
+  assert.deepEqual((await admin("GET", "/api/me")).json.user.favorites, []);
+  assert.deepEqual((await user("POST", "/api/me/favorites", { slug: "demo-beeps", on: false })).json, { favorites: [] });
 });
 
 test("damaged files are refused and leave nothing behind", async () => {
@@ -145,8 +172,10 @@ test("damaged files are refused and leave nothing behind", async () => {
 test("a script key uploads songs and nothing else", async () => {
   const { token } = (await admin("POST", "/api/token", {})).json, key = { headers: { authorization: `Bearer ${token}` }, origin: "" }, script = person();
   assert.equal((await script("GET", "/api/users", undefined, key)).status, 403);
-  assert.equal((await script("POST", "/api/invite", {}, key)).status, 403);
+  assert.equal((await script("POST", "/api/token", {}, key)).status, 403);
+  await admin("POST", "/api/songs/demo-beeps", { open: false });
   assert.equal((await script("GET", "/songs/demo-beeps/song.json", undefined, key)).status, 401);
+  await admin("POST", "/api/songs/demo-beeps", { open: true });
   const run = (...args) => { try { return execFileSync("python3", [join(root, "analyzer/pack.py"), join(work, "demo-beeps"), "--upload", site, ...args], { env: { ...process.env, SONG_TOKEN: token }, stdio: "pipe" }).toString(); } catch (error) { return String(error.stderr); } };
   assert.match(run(), /already in the catalog.*--replace/);
   assert.match(run("--replace"), /uploaded/);
@@ -169,19 +198,16 @@ test("roles, passwords and the last admin", async () => {
   assert.equal((await user("GET", "/api/users")).status, 200, "the new role works at once");
   assert.equal((await admin("POST", `/api/users/${id("Singer")}`, { role: "user" })).status, 200);
   const { password } = (await admin("POST", `/api/users/${id("Singer")}/password`, {})).json;
-  assert.equal((await user("GET", "/api/songs")).status, 401, "the previous session is closed");
+  assert.equal((await user("GET", "/api/me")).json.user, null, "the previous session is closed");
   assert.equal((await user("POST", "/api/login", { name: "Singer", password })).status, 200);
   assert.equal((await user("POST", "/api/me/password", { old: "wrong", password: "password9" })).status, 400);
   assert.equal((await user("POST", "/api/me/password", { old: password, password: "password9" })).status, 200);
   assert.equal((await user("GET", "/api/songs")).status, 200);
   assert.equal((await admin("DELETE", `/api/users/${id("Double")}`)).status, 200);
-  const old = invite;
-  invite = (await admin("POST", "/api/invite", {})).json.invite;
-  assert.equal((await person()("POST", "/api/register", { name: "Late", password: "password1", invite: old })).status, 403);
 });
 
 test("losing the role stops an upload that has already started", async () => {
-  const boss = person(), { user: { id } } = (await boss("POST", "/api/register", { name: "Boss", password: "password1", invite })).json;
+  const boss = person(), { user: { id } } = (await boss("POST", "/api/register", { name: "Boss", password: "password1" })).json;
   await admin("POST", `/api/users/${id}`, { role: "admin" });
   const { token } = (await boss("POST", "/api/token", {})).json, file = readFileSync(bundle);
   const slow = new ReadableStream({ async start(out) { out.enqueue(file.subarray(0, 5000)); await new Promise((done) => setTimeout(done, 300)); out.enqueue(file.subarray(5000)); out.close(); } });
@@ -212,12 +238,12 @@ test("everything survives a restart, a song copied to the disk appears by itself
   cpSync(join(data, "songs/demo-beeps/song.json"), join(data, "songs/half/song.json"));
   symlinkSync("/etc/hosts", join(data, "songs/second/x.json"));
   writeFileSync(join(data, "tmp/leftover.zip"), "x");
-  await start({ REGISTRATION: "open" });
+  await start();
   assert.deepEqual((await user("GET", "/api/songs")).json.map((s) => s.slug), ["demo-beeps", "second"]);
   assert.equal((await user("GET", "/api/me")).json.user.voices.length, 2);
   assert.equal(existsSync(join(data, "tmp/leftover.zip")), false);
   assert.equal((await user("GET", "/songs/second/x.json")).status, 404);
-  assert.equal((await person()("POST", "/api/register", { name: "Passerby", password: "password1" })).status, 200, "open sign-up");
+  assert.equal((await person()("POST", "/api/register", { name: "Passerby", password: "password1" })).status, 200);
   assert.equal((await admin("DELETE", "/api/songs/second")).status, 200);
   assert.equal(existsSync(join(data, "songs/second")), false);
   assert.ok(!log.includes("Error:"), log);

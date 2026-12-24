@@ -7,7 +7,6 @@ You need one container and one persistent disk mounted at `/data`. It holds the 
 | Variable | Default | What it does |
 |---|---|---|
 | `SETUP_CODE` | random, in the log | the code for the first admin; stops working once they sign up |
-| `REGISTRATION` | `invite` | `invite`: sign-up by invitation, `open`: anyone can sign up |
 | `TRUST_PROXY` | empty | set to `1` if your own proxy or a hosting provider is in front; sign-in limits then use the visitor's address from `X-Real-IP` |
 | `MAX_SONG_MB` | `200` | size limit for one song |
 | `PORT` | `3000` | port |
@@ -42,6 +41,10 @@ The steps are in the [README](../README.md#deploy-to-railway).
 ## Songs and backups
 
 If song folders are already in `/data/songs`, the server adds them to the catalog when it starts.
+
+Make a backup before every update: an older version does not start with a database that a newer one has already changed, so going back needs the backup too.
+
+Songs are open to guests. An update from a version that required signing in opens the songs you already have; close them in "Songs and people" if needed.
 
 To make a backup, stop the server and save all of `/data`:
 

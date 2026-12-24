@@ -1,4 +1,4 @@
-// The whole path on a real server: an admin sets up the site and uploads a song, a friend joins by link, sings and keeps a voice test.
+// The whole path on a real server: an admin sets up the site and uploads a song, a friend signs up, sings and keeps a voice test.
 // node tests/site.mjs [webkit|chromium]   Starts the server itself with the page from dist (npm run build).
 // A running site without an admin: SITE=http://localhost:3000 SETUP_CODE=... node tests/site.mjs
 import { execFileSync, spawn } from "node:child_process";
@@ -24,20 +24,20 @@ try {
     page.on("pageerror", (e) => check("page error", false, e.message));
     await page.addInitScript(fakeMic, 120);
     await page.goto(site + path);
-    await page.waitForSelector("#sign", { state: "visible" });
     return page;
   };
   const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null);
   const note = (page, start) => page.waitForFunction((start) => document.getElementById("admin-note").textContent.startsWith(start), start);
   const admin = await visit();
+  await admin.waitForSelector("#sign", { state: "visible" });
   await shot(admin, "s1-first");
   await admin.fill("#sign-name", "Admin");
   await admin.fill("#sign-password", "password-1");
-  await admin.fill("#sign-invite", "ne-tot");
+  await admin.fill("#sign-code", "ne-tot");
   await admin.click("#sign-go", { delay: 60 });
   await admin.waitForFunction(() => document.getElementById("sign-error").textContent !== "");
   check("a wrong code is refused", (await admin.textContent("#sign-error")).startsWith("An admin must sign up first"), await admin.textContent("#sign-error"));
-  await admin.fill("#sign-invite", setup);
+  await admin.fill("#sign-code", setup);
   await admin.click("#sign-go", { delay: 60 });
   await admin.waitForSelector("#me-admin", { state: "visible" });
   await admin.click("#me-admin", { delay: 60 });
@@ -52,16 +52,59 @@ try {
   await admin.click("#token-new", { delay: 60 });
   await note(admin, "The key is shown");
   check("the script key is created", (await admin.textContent("#token")).length > 30);
-  const link = await admin.textContent("#invite-link");
 
-  const friend = await visit(new URL(link).hash.replace(/^/, "/"));
-  check("the link opens sign-up", (await friend.textContent("#sign-title")) === "Sign up" && (await friend.inputValue("#sign-invite")).length === 12);
+  await admin.click("#admin-songs button:has-text('Close to guests')", { delay: 60 });
+  await note(admin, "“Beeps” now needs");
+  const guest = await visit(), signing = () => guest.waitForSelector("#sign", { state: "visible" });
+  await guest.waitForSelector("#list a");
+  await shot(guest, "s4-guest");
+  check("a guest sees the catalog and the voice test", (await guest.isVisible("#voice-open")) && (await guest.isVisible("#me-in")) && !(await guest.isVisible("#me")));
+  await guest.click("#voice-open", { delay: 60 });
+  await signing();
+  check("the voice test asks to sign in", (await guest.textContent("#sign-about")).startsWith("Sign in to test"));
+  await shot(guest, "s5-sign");
+  await guest.click("#sign .back", { delay: 60 });
+  await guest.click("#list a", { delay: 60 });
+  await signing();
+  check("a closed song asks to sign in", (await guest.textContent("#sign-about")) === "Sign in to open this song.");
+  await guest.click("#sign .back", { delay: 60 });
+  await guest.route("**/song.json", async (route) => { await new Promise((done) => setTimeout(done, 600)); await route.continue(); }, { times: 1 });
+  await guest.click("#list a", { delay: 60 });
+  await guest.click("#back", { delay: 60 });
+  await guest.waitForTimeout(1000);
+  check("a late refusal does not pull the guest out of the catalog", (await guest.isVisible("#catalog")) && !(await guest.isVisible("#sign")));
+  await admin.click("#admin-songs button:has-text('Open to guests')", { delay: 60 });
+  await note(admin, "“Beeps” now plays");
+  await guest.reload();
+  await guest.waitForSelector("#list a");
+  await guest.click("#list a", { delay: 60 });
+  await guest.waitForFunction(() => document.getElementById("play").disabled === false);
+  check("an open song plays without an account", (await guest.textContent("#title")) === "Beeps");
+  await guest.click("#back", { delay: 60 });
+  await guest.click("#favorites", { delay: 60 });
+  await signing();
+  await guest.click("#sign .back", { delay: 60 });
+  await guest.click(".star", { delay: 60 });
+  await signing();
+  await guest.click("#sign-other", { delay: 60 });
+  await guest.fill("#sign-name", "Newcomer");
+  await guest.fill("#sign-password", "password-3");
+  await guest.click("#sign-go", { delay: 60 });
+  await guest.waitForSelector(".star[aria-pressed=true]");
+  await guest.click("#favorites", { delay: 60 });
+  check("after signing up the star is set and the catalog is back", (await guest.locator("#list a").count()) === 1 && (await guest.isVisible("#me")) && !(await guest.isVisible("#sign")));
+  await guest.goto(`${site}/#/voice`);
+  await guest.waitForSelector("#voice-next", { state: "visible" });
+
+  const friend = await visit("/#/sign");
+  await friend.click("#sign-other", { delay: 60 });
+  check("anyone can sign up, no code is asked", !(await friend.isVisible("#sign-code")));
   await friend.fill("#sign-name", "Friend");
   await friend.fill("#sign-password", "password-2");
   await friend.keyboard.press("Enter");
   await friend.waitForSelector("#list a");
   await shot(friend, "s2-catalog");
-  check("a regular person does not see the admin section", !(await friend.isVisible("#me-admin")) && !friend.url().includes("invite"), friend.url());
+  check("a regular person does not see the admin section", !(await friend.isVisible("#me-admin")), friend.url());
   await friend.evaluate(() => { location.hash = "/admin"; });
   await friend.waitForTimeout(200);
   check("nor by its direct address", !(await friend.isVisible("#admin")) && (await friend.isVisible("#catalog")));
@@ -82,7 +125,8 @@ try {
   await friend.waitForSelector("#voice-card", { state: "visible" });
   await friend.waitForFunction(() => document.getElementById("voice-title").textContent.startsWith("Your range"));
   await friend.click("#me-out", { delay: 60 });
-  await friend.waitForSelector("#sign", { state: "visible" });
+  await friend.waitForSelector("#me-in", { state: "visible" });
+  await friend.click("#me-in", { delay: 60 });
   await friend.fill("#sign-name", "friend");
   await friend.fill("#sign-password", "password-2");
   await friend.click("#sign-go", { delay: 60 });
@@ -90,11 +134,11 @@ try {
   check("the voice is still there after signing in again", true);
 
   await admin.reload();
-  await admin.waitForFunction(() => document.querySelectorAll("#admin-users li").length === 2);
+  await admin.waitForFunction(() => document.querySelectorAll("#admin-users li").length === 3);
   await shot(admin, "s3-admin");
-  await admin.click("#admin-songs button", { delay: 60 });
-  check("one click deletes nothing", (await admin.locator("#admin-songs li").count()) === 1 && (await admin.textContent("#admin-songs button")) === "Really delete?");
-  await admin.click("#admin-songs button", { delay: 60 });
+  await admin.click("#admin-songs button:last-child", { delay: 60 });
+  check("one click deletes nothing", (await admin.locator("#admin-songs li").count()) === 1 && (await admin.textContent("#admin-songs button:last-child")) === "Really delete?");
+  await admin.click("#admin-songs button:last-child", { delay: 60 });
   await note(admin, "“Beeps” deleted");
   check("the song is deleted", (await admin.locator("#admin-songs li").count()) === 0);
 } finally {

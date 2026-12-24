@@ -1,6 +1,6 @@
-import { showAccount, signIn } from "./account";
+import { type Session, showAccount, signForm } from "./account";
 import { AdminPage } from "./admin";
-import { signedOut } from "./api";
+import { api, signedOut, type User } from "./api";
 import { Catalog } from "./catalog";
 import { KeyError, transpose } from "./key";
 import { drawOverview, Lane, voiceColor, type Singer } from "./lane";
@@ -214,7 +214,11 @@ async function open(chosen: string): Promise<void> {
 
 async function fetchSong(chosen: string): Promise<Song> {
   const response = await fetch(`/songs/${encodeURIComponent(chosen)}/song.json`);
-  if (response.status === 401) throw new Error(signedOut());
+  if (response.status === 401) {
+    // The answer may be late: the guest is already back in the catalog or in another song.
+    if (!me && location.hash === `#${chosen}`) askToSignIn("Sign in to open this song.", chosen);
+    throw new Error(me ? signedOut() : "sign in first");
+  }
   if (!response.ok) throw new Error("there is no such song, go back to the catalog");
   return response.json();
 }
@@ -496,23 +500,59 @@ function fail(error: unknown): void {
   $("title").textContent = `Could not open the song: ${message(error)}`;
   playButton.textContent = "Play";
 }
-const catalog = new Catalog($<HTMLInputElement>("search"), $("list"), $("found"));
+const catalog = new Catalog($<HTMLInputElement>("search"), $("list"), $("found"), $("favorites"));
 /** The song was opened from the voice matching: which key to sing in and whose part. */
 let wish: { slug: string; key: number; voice: number } | null = null;
 const refresh = () => catalog.refresh().catch((error) => catalog.fail(error));
-// Before login there is nothing to show: the songs, the voice check and the admin section belong to the person.
-const me = await signIn($).catch((error) => { $("fatal").textContent = message(error); throw error; });
-showAccount($, me);
-const voicePage = new VoicePage($, player, () => catalog.songs, (chosen) => { wish = chosen; }, me.voices);
-const adminPage = me.role === "admin" ? new AdminPage($, me, refresh) : null;
+const session = await api<Session>("GET", "me").catch((error) => { $("fatal").textContent = message(error); throw error; });
+/** Who is signed in. A guest sees the catalog and sings open songs; what is kept on the server needs an account. */
+let me: User | null = null, adminPage: AdminPage | null = null;
+/** What the guest was doing when asked to sign in: they go on from there. */
+let after: { why: string; address: string; star?: string; favorites?: boolean } = { why: "", address: "" };
+const voicePage = new VoicePage($, player, () => catalog.songs, (chosen) => { wish = chosen; }, []);
+const showSign = signForm($, session, (user) => {
+  welcome(user);
+  const { address, star, favorites } = after;
+  if (favorites) catalog.filter(true);
+  if (star) void setFavorite(star, true);
+  location.replace(`#${address}`);
+});
+if (session.user) welcome(session.user);
+
+function welcome(user: User): void {
+  me = user;
+  showAccount($, user);
+  voicePage.remember(user.voices);
+  catalog.setFavorites(user.favorites);
+  if (user.role === "admin") adminPage = new AdminPage($, user, refresh);
+}
+
+function askToSignIn(why: string, address: string, then: { star?: string; favorites?: boolean } = {}): void {
+  after = { why, address, ...then };
+  location.replace("#/sign");
+}
+
+async function setFavorite(chosen: string, on: boolean): Promise<void> {
+  try {
+    catalog.setFavorites((await api<{ favorites: string[] }>("POST", "me/favorites", { slug: chosen, on })).favorites);
+  } catch (error) {
+    $("found").textContent = message(error);
+  }
+}
+catalog.onStar = (chosen, on) => { if (me) void setFavorite(chosen, on); else askToSignIn("Sign in to keep favorites.", "", { star: chosen }); };
+catalog.onFavorites = () => { if (!me) askToSignIn("Sign in to keep favorites.", "", { favorites: true }); return me !== null; };
 catalog.onChange = () => { voicePage.songsChanged(); adminPage?.showSongs(catalog.songs); };
 
 /** Shows what is in the address: #slug - a song, empty - the catalog. */
 function route(): void {
   const chosen = location.hash.slice(1);
-  const testing = chosen === "/voice", managing = chosen === "/admin" && adminPage !== null, service = chosen.startsWith("/");
+  const signing = !me && chosen === "/sign";
+  if (!me && chosen === "/voice") return askToSignIn("Sign in to test your voice: the result is kept in your profile.", chosen);
+  if (!me && chosen === "/admin") return askToSignIn("", chosen);
+  const testing = chosen === "/voice", managing = chosen === "/admin" && adminPage !== null, service = signing || chosen.startsWith("/");
   // An unknown or outdated service address leads to the catalog.
-  if ((service && !testing && !managing) || chosen.startsWith("invite=")) return location.replace("#");
+  if (service && !testing && !managing && !signing) return location.replace("#");
+  $("sign").hidden = !signing;
   $("catalog").hidden = chosen !== "";
   $("admin").hidden = !managing;
   $("voice").hidden = !testing;
@@ -523,10 +563,14 @@ function route(): void {
   // There is nothing to sing in the catalog: the microphone must not stay on.
   if (mic.state !== "off") void toggleMic();
   clear();
-  document.title = testing ? "Your voice" : managing ? "Songs and people" : "Shower to Stage";
+  document.title = testing ? "Your voice" : managing ? "Songs and people" : signing ? "Sign in" : "Shower to Stage";
+  if (signing) return showSign(after.why);
+  // Back in the catalog, the reason to sign in is forgotten.
+  after = { why: "", address: "" };
   if (testing) voicePage.enter(); else if (managing) adminPage!.enter(catalog.songs); else $("search").focus();
 }
 addEventListener("hashchange", route);
+if (session.setup) location.replace("#/sign");
 route();
 requestAnimationFrame(loop);
 

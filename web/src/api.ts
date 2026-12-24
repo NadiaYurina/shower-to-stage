@@ -1,6 +1,6 @@
 import type { Profile } from "./range";
 
-export interface User { id: number; name: string; role: "user" | "admin"; /** Voice checks, latest first. */ voices: VoiceTest[] }
+export interface User { id: number; name: string; role: "user" | "admin"; /** Voice checks, latest first. */ voices: VoiceTest[]; favorites: string[] }
 export interface VoiceTest extends Profile { created: number }
 
 /** Says that the session is over. The page is not reloaded by itself: recordings that are not downloaded yet would be lost. */

@@ -8,7 +8,8 @@ The page draws the singer's pitch line and puts your own voice from the micropho
 - key change without tempo change
 - recording, a review of each take, and hints on missed notes
 - voice test: your range on a piano, your voice type, matching songs
-- sign-up by invitation; admins add songs
+- open to guests: an account is only needed for the voice test and favorites
+- admins add songs and can close a song to guests
 
 ## Run it
 
@@ -21,7 +22,7 @@ docker compose up -d --build
 docker compose logs karaoke
 ```
 
-The log shows a one-time admin code. Open http://localhost:3000 and sign up with it. Then invite friends with the link from "Songs and people".
+The log shows a one-time admin code. Open http://localhost:3000 and sign up with it. Then send friends the address: anyone can sign up. In "Songs and people" you can close a song to people without an account.
 
 Browsers allow the microphone only on `localhost` or over https.
 

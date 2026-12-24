@@ -5,7 +5,6 @@ services:
     # Browsers allow the microphone only on localhost or over https. For friends, put https in front: docs/deploy.md.
     ports: ["127.0.0.1:${PORT:-3000}:3000"]
     environment:
-      REGISTRATION: ${REGISTRATION:-invite}
       SETUP_CODE: ${SETUP_CODE:-}
       TRUST_PROXY: ${TRUST_PROXY:-}
       MAX_SONG_MB: ${MAX_SONG_MB:-200}

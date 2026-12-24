@@ -139,3 +139,10 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 #voice-past ul { margin: 6px 0 0; }
 #signed-out { margin: 0; padding: 10px 14px; background: var(--panel); border-radius: 10px; color: var(--text); }
 #signed-out a { color: var(--voice); }
+.songs > div { position: relative; display: grid; }
+.songs > div a { padding-right: 56px; }
+.star { position: absolute; top: 6px; right: 6px; min-width: 0; padding: 6px 10px; font-size: 20px; line-height: 1; color: var(--dim); background: none; }
+.star[aria-pressed="true"], #favorites[aria-pressed="true"] { color: var(--voice); }
+#catalog .buttons { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#me-in { margin-left: auto; }
+#sign .back { justify-self: start; }

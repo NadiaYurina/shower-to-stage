@@ -56,6 +56,13 @@ export class VoicePage {
     this.showCard();
   }
 
+  /** Someone signed in: their previous checks. */
+  remember(past: VoiceTest[]): void {
+    this.past = past;
+    this.profile = past[0] ?? null;
+    this.showCard();
+  }
+
   enter(): void { this.show(); }
 
   leave(): void { if (this.step >= 0 || this.connecting || this.mic.state !== "off") this.stop(); }

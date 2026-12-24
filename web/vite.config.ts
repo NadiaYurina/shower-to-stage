@@ -10,7 +10,7 @@ const TYPES: Record<string, string> = { ".json": "application/json", ".flac": "a
 /** Development only: songs straight from data/songs and one fake admin, so no server is needed.
     With API=http://localhost:3000 all of this comes from the real server. */
 function local(): Plugin {
-  const user = { id: 1, name: "Developer", role: "admin", voices: [] as object[] };
+  const user = { id: 1, name: "Developer", role: "admin", voices: [] as object[], favorites: [] as string[] };
   return {
     name: "local",
     configureServer(server) {
@@ -19,10 +19,11 @@ function local(): Plugin {
         req.on("data", (chunk) => { body += chunk; });
         req.on("end", () => {
           const route = `${req.method} ${req.url}`, slugs = existsSync(SONGS) ? readdirSync(SONGS).filter((slug) => existsSync(join(SONGS, slug, "song.json"))) : [];
-          const answer = route === "GET /me" ? { user, setup: false, registration: "invite" }
+          const answer = route === "GET /me" ? { user, setup: false }
             : route === "GET /songs" ? slugs.map((slug) => describe(slug, join(SONGS, slug, "song.json")))
             : route === "POST /me/voice" ? { voices: user.voices = [{ ...JSON.parse(body), created: Date.now() }, ...user.voices].slice(0, 10) }
-            : route === "GET /users" ? [user] : route === "GET /invite" ? { invite: "primer" } : null;
+            : route === "POST /me/favorites" ? { favorites: user.favorites = [...user.favorites.filter((slug) => slug !== JSON.parse(body).slug), ...(JSON.parse(body).on ? [JSON.parse(body).slug] : [])] }
+            : route === "GET /users" ? [user] : null;
           res.statusCode = answer ? 200 : 501;
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify(answer ?? { error: "Only the real server can do this: docs/development.md" }));
