@@ -46,10 +46,18 @@
         <h2>Warm up</h2>
         <p>Hum gently on a comfortable note for five seconds, then rest for five. Repeat at your own pace.</p>
       </section>
-      <section data-panel="/games" hidden>
+      <section id="birdsong" data-panel="/games" hidden> <div id="bird-intro">
         <img src="/src/art/birdsong.webp" alt="A tuxedo kitten leaps after a lavender songbird" width="240" height="160" />
         <h2>Birdsong</h2>
-        <p>Coming soon. Sing higher to fly over the trees, lower to glide under the branches.</p>
+        <p>Hold “ah” to take off. Your bird falls when you stop. Go higher to climb over chimneys and lower to duck under lanterns.</p>
+        <p>Each bump costs one heart. Fly for 60 seconds to win. The cat closes in when you go quiet, so hum again to pull away.</p></div>
+        <div id="flight-hud" hidden><span id="hearts"></span><label>Lead <meter id="lead" min="0" max="1" value="1"></meter></label><span id="elapsed"></span></div>
+        <canvas id="flight" hidden aria-label="Rooftop chase. Raise or lower your voice to steer."></canvas>
+        <div id="bird-controls">
+          <strong id="bird-status" role="status"></strong>
+          <button id="hum">Play</button>
+          <button id="stop-flight" class="quiet" hidden>Stop</button>
+        </div>
       </section>
       <div id="tools"><h2>Catalog</h2><p id="found" role="status">Loading…</p>
         <input id="search" type="search" placeholder="Song or artist" aria-label="Find a song" autocomplete="off" /><button id="favorites" class="quiet" aria-pressed="false">★ Favorites</button></div>

@@ -1,0 +1,90 @@
+import { Mic } from "./mic";
+import { landscape } from "./flight";
+import { chase, duration, speed } from "./chase";
+
+const get = (id:string) => document.getElementById(id)!;
+const canvas = get("flight") as HTMLCanvasElement;
+const status = get("bird-status");
+const clamp = (v:number) => Math.max(.085,Math.min(.815,v));
+let active: AudioContext | undefined;
+let mic: Mic | undefined;
+let frame = 0;
+let finishTimer = 0;
+const hud=get("flight-hud");
+const lead=get("lead") as HTMLMeterElement;
+function stop(message="") {
+  hud.hidden=true;
+  clearTimeout(finishTimer);
+  cancelAnimationFrame(frame);
+  mic?.stop();
+  mic=undefined;
+  void active?.close();
+  active=undefined;
+  canvas.hidden=get("stop-flight").hidden=true;
+  get("bird-intro").hidden=get("hum").hidden=false;
+  status.textContent=message;
+}
+async function start() {
+  const advance=chase();
+  get("bird-intro").hidden=get("hum").hidden=true;
+  canvas.hidden=get("stop-flight").hidden=false;
+  const draw=landscape(canvas);
+  status.textContent="Waiting for microphone…";
+  const ctx=active=new AudioContext();
+  let pitch:number|null=null, last=-1, root:number|undefined;
+  try {
+    await ctx.resume();
+    if(active!==ctx) return;
+    mic=new Mic(ctx,ctx.createGain(),p=>{
+      if(p.midi!==null) { pitch=p.midi; last=p.time; }
+    },()=>stop("Microphone disconnected."));
+    if(!await mic.start()) return;
+  } catch(e) {
+    if(active===ctx) stop((e as Error).message);
+    return;
+  }
+  let previous=ctx.currentTime;
+  const calibration:number[]=[];
+  hud.hidden=false;
+  function tick() {
+    const now=ctx.currentTime;
+    const heard=pitch!==null && now-last<.14;
+    if(root===undefined) {
+      if(!heard) calibration.length=0;
+      else calibration.push(pitch!);
+      if(calibration.length>=6) root=calibration.sort((a,b)=>a-b)[3];
+    }
+    const target=heard && root!==undefined ? clamp(.45-(pitch!-root)*.062) : null;
+    const scale=Math.min(canvas.clientWidth/570,canvas.clientHeight/330,1.3);
+    const radius=20*scale/canvas.clientHeight;
+    const reach=(Math.min(25,canvas.clientWidth*.036)+16*scale)/(canvas.clientWidth*speed);
+    const state=advance(Math.min(.1,now-previous),target,radius,reach);
+    previous=now;
+    draw(state);
+    const seconds=Math.min(duration,Math.floor(state.distance));
+    get("hearts").textContent="♥".repeat(state.lives)+"♡".repeat(3-state.lives);
+    lead.value=state.lead;
+    get("elapsed").textContent=seconds+" / 60 s";
+    if(state.result) {
+      mic?.stop();
+      mic=undefined;
+      const message=state.result+" · "+seconds+"s";
+      status.textContent=message;
+      finishTimer=window.setTimeout(()=>stop(message),900);
+      return;
+    }
+    status.textContent=!state.started ? "Hold “ah” to take off" :
+      !state.live ? "Hum to fly" :
+      state.hit ? "Ouch! One heart lost" : state.direction || "Keep humming";
+    frame=requestAnimationFrame(tick);
+  }
+  tick();
+}
+get("hum").onclick=start;
+get("stop-flight").onclick=()=>stop();
+addEventListener("hashchange",()=>stop());
+addEventListener("pagehide",()=>stop());
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden && active) stop("Flight stopped.");
+
+});
