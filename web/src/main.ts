@@ -1,3 +1,4 @@
+import { studio } from "./studio";
 import { type Session, showAccount, signForm } from "./account";
 import { AdminPage } from "./admin";
 import { api, signedOut, type User } from "./api";
@@ -546,14 +547,15 @@ catalog.onChange = () => { voicePage.songsChanged(); adminPage?.showSongs(catalo
 /** Shows what is in the address: #slug - a song, empty - the catalog. */
 function route(): void {
   const chosen = location.hash.slice(1);
+  const inStudio = studio(chosen);
   const signing = !me && chosen === "/sign";
   if (!me && chosen === "/voice") return askToSignIn("Sign in to test your voice: the result is kept in your profile.", chosen);
   if (!me && chosen === "/admin") return askToSignIn("", chosen);
   const testing = chosen === "/voice", managing = chosen === "/admin" && adminPage !== null, service = signing || chosen.startsWith("/");
   // An unknown or outdated service address leads to the catalog.
-  if (service && !testing && !managing && !signing) return location.replace("#");
+  if (service && !inStudio && !testing && !managing && !signing) return location.replace("#");
   $("sign").hidden = !signing;
-  $("catalog").hidden = chosen !== "";
+  $("catalog").hidden = chosen !== "" && !inStudio;
   $("admin").hidden = !managing;
   $("voice").hidden = !testing;
   $("page").hidden = chosen === "" || service;
@@ -567,7 +569,7 @@ function route(): void {
   if (signing) return showSign(after.why);
   // Back in the catalog, the reason to sign in is forgotten.
   after = { why: "", address: "" };
-  if (testing) voicePage.enter(); else if (managing) adminPage!.enter(catalog.songs); else $("search").focus();
+  if (testing) voicePage.enter(); else if (managing) adminPage!.enter(catalog.songs); else if (!inStudio) $("search").focus({ preventScroll: true });
 }
 addEventListener("hashchange", route);
 if (session.setup) location.replace("#/sign");

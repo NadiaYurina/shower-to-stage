@@ -53,9 +53,9 @@ for (const { slug } of store.songs()) if (!present.has(slug)) store.removeSong(s
 const setupCode = process.env.SETUP_CODE || code(16);
 if (!store.hasAdmin) console.log(`No admin yet. Sign up on the site with the code: ${process.env.SETUP_CODE ? "see the SETUP_CODE variable" : setupCode}`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".m4a": "audio/mp4", ".webp": "image/webp", ".png": "image/png" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".m4a": "audio/mp4", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2" };
 /** Already compressed: gzip would only waste time. */
-const COMPRESSED = new Set([".m4a", ".webp", ".png"]);
+const COMPRESSED = new Set([".m4a", ".webp", ".png", ".woff2"]);
 const COOKIE = "session";
 const same = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
