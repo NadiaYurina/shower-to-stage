@@ -4,6 +4,7 @@ They are not in this repository; they are downloaded during installation. Terms 
 
 | What | Used for | License |
 |---|---|---|
+| Manrope and Literata via Fontsource | interface fonts | SIL Open Font License 1.1 |
 | pitchy, fft.js, signalsmith-stretch | pitch detection, key change | MIT |
 | audio-separator, SwiftF0, mlx-whisper | separation, notes, lyrics | MIT |
 | faster-whisper | lyrics on computers other than Apple silicon Macs | MIT |

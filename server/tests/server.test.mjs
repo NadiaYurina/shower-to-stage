@@ -66,6 +66,14 @@ test("without signing in only the page and the catalog are visible, internal fil
   assert.equal((await stranger("GET", "/")).status, 200);
 });
 
+test("the catalog can load local fonts before sign-in", async () => {
+  writeFileSync(join(work, "public/type.woff2"), "test");
+  const response = await fetch(site + "/type.woff2");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "font/woff2");
+  assert.equal(await response.text(), "test");
+});
+
 test("the first admin signs up with the code, others freely", async () => {
   assert.equal((await person()("POST", "/api/register", { name: "Sly", password: "password1", code: "" })).status, 403);
   const first = await admin("POST", "/api/register", { name: "Admin", password: "password1", code: SETUP });
