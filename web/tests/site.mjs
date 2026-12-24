@@ -59,6 +59,7 @@ try {
   await guest.waitForSelector("#list a");
   await shot(guest, "s4-guest");
   check("a guest sees the catalog and the voice test", (await guest.isVisible("#voice-open")) && (await guest.isVisible("#me-in")) && !(await guest.isVisible("#me")));
+  check("the voice test is above the songs", await guest.evaluate(() => document.getElementById("voice-card").getBoundingClientRect().bottom <= document.getElementById("tools").getBoundingClientRect().top));
   check("the pictures are served", await guest.waitForFunction(() => [...document.querySelectorAll("#catalog img")].every((img) => img.naturalWidth > 0), null, { timeout: 5000 }).then(() => true, () => false));
   await guest.click("#voice-open", { delay: 60 });
   await signing();

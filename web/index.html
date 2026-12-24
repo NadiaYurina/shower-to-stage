@@ -42,6 +42,11 @@
       <nav id="sections" aria-label="Studio">
         <a href="#">Sing</a><a href="#/warm-up">Warm up</a><a href="#/games">Games</a><a href="#/voice">My voice</a>
       </nav>
+      <aside id="voice-card">
+        <img src="/src/art/engineer.webp" alt="" width="96" height="96" />
+        <p><strong id="voice-title">Get to know your voice</strong><span id="voice-about">Sing “ah” three times to see your range on a piano, your voice type and matching songs.</span></p>
+        <a class="action" id="voice-open" href="#/voice">Test my voice</a>
+      </aside>
       <section id="warmup" data-panel="/warm-up" hidden></section>
       <section id="games" data-panel="/games" hidden>
         <section id="bubble">
@@ -98,11 +103,6 @@
       <div id="tools"><h2>Catalog</h2><p id="found" role="status">Loading…</p>
         <input id="search" type="search" placeholder="Song or artist" aria-label="Find a song" autocomplete="off" /><button id="favorites" class="quiet" aria-pressed="false">★ Favorites</button></div>
       <nav id="list" class="songs" aria-label="Songs"></nav>
-      <aside id="voice-card">
-        <img src="/src/art/engineer.webp" alt="" width="96" height="96" />
-        <p><strong id="voice-title">Get to know your voice</strong><span id="voice-about">Sing “ah” three times to see your range on a piano, your voice type and matching songs.</span></p>
-        <a class="action" id="voice-open" href="#/voice">Test my voice</a>
-      </aside>
     </section>
     <section id="admin" hidden>
       <header><a class="back" href="#">← Catalog</a><h1>Songs and people</h1></header>
