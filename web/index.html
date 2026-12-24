@@ -44,6 +44,24 @@
       </nav>
       <section id="warmup" data-panel="/warm-up" hidden></section>
       <section id="games" data-panel="/games" hidden>
+        <section id="bubble">
+          <div id="bubble-intro">
+            <img src="/src/art/bubble-cover.webp" width="240" height="160" alt="A fluffy tabby blowing a soap bubble" />
+            <h2>Bubble Breath</h2>
+            <p>Make a steady “sss” to grow the bubble. Stop when the ring lights up to let it float away. You have three hearts and 12 bubbles, from 4 to 30 seconds. Rest between breaths and stop whenever you need to.</p>
+            <button id="bubble-play">Play</button>
+          </div>
+          <div id="bubble-stage" hidden>
+            <canvas width="1672" height="941" aria-label="Blow a bubble to the dotted ring"></canvas>
+            <span id="bubble-hearts"></span><time></time><span id="bubble-count"></span>
+            <strong id="bubble-cue"></strong>
+          </div>
+          <div id="bubble-controls">
+            <span role="status" id="bubble-status"></span>
+            <button id="bubble-again" hidden>Play again</button>
+            <button id="bubble-stop" class="quiet" hidden>Stop</button>
+          </div>
+        </section>
         <section id="sneak">
           <div id="sneak-intro">
             <span class="sleeping-cat" role="img" aria-label="A black and white cat curled up asleep"></span>
