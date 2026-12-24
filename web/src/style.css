@@ -236,3 +236,27 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 #flight-hud { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-variant-numeric:tabular-nums; }
 #hearts { color:var(--accent); font-size:23px; letter-spacing:2px; }
 #lead { width:clamp(50px,16vw,190px); vertical-align:middle; }
+#games { flex:none; }
+#sneak-intro { display:flow-root; padding-bottom:24px; border-bottom:1px solid var(--grid); margin-bottom:22px; }
+#games #sneak-intro img { border-radius:14px; }
+#games:has(#flight:not([hidden])) #sneak,
+#games:has(#sneak-stage:not([hidden])) #birdsong,
+#catalog:has(#sneak-stage:not([hidden])) #cover { display:none; }
+#sneak-stage { position:relative; margin:auto; width:min(100%, max(580px, (100dvh - 245px)*1.777)); color:#fff3d4; font-family:var(--title); }
+#room { border-radius:16px; height:auto; }
+#sneak-time, #sneak-pause, #sneak-meter { position:absolute; border:2px solid #ffebc5; background:#361d30f5; box-shadow:0 2px 6px #240e2199; border-radius:80px; }
+#sneak-time, #sneak-meter { left:50%; transform:translateX(-50%); }
+#sneak-time { top:2%; font-size:clamp(15px,2.3vw,30px); padding:0 3% 3px; font-variant-numeric:tabular-nums; }
+#sneak-hearts { position:absolute; left:2%; top:1%; color:#ff674d; -webkit-text-stroke:1px #fff3d4; font:clamp(24px,4vw,47px)/1.25 Georgia; }
+#sneak-pause { top:2%; right:2%; min-width:0; width:clamp(34px,4vw,48px); aspect-ratio:1; padding:0; color:inherit; }
+#sneak-meter { bottom:2%; width:65%; display:flex; align-items:center; gap:4%; padding:1% 3%; font-size:clamp(13px,1.7vw,22px); }
+#sound-track { flex:1; position:relative; height:10px; background:#795563; border-radius:10px; }
+#sound-track i, #sound-track b { position:absolute; border-radius:10px; }
+#sound-track i { height:100%; background:#db9ceb; transition:left .16s,width .16s; }
+#sound-track b { width:16px; height:16px; top:-3px; transform:translateX(-50%); background:#fff0c8; box-shadow:0 1px 5px #361d30; }
+#sneak-controls { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px; }
+#sneak-status { flex:1 1 155px; }
+@media(max-width:600px) {
+  #sneak-meter { width:90%; bottom:1%; }
+  #sneak-controls button { min-width:0; padding:9px 13px; }
+}

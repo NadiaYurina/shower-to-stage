@@ -1,3 +1,4 @@
+import "./studio-game";
 import "./birdsong";
 import "@fontsource-variable/manrope";
 import "@fontsource-variable/literata";
