@@ -55,7 +55,7 @@ Any host that runs a Docker container with a persistent disk will do. Railway is
 4. In Settings → Networking, generate a domain. Railway provides https, so the microphone works.
 5. Open the site and sign up with your `SETUP_CODE`. You are the admin.
 
-Every push to the connected branch deploys a new version. Your own server, all settings and backups: [docs/deploy.md](docs/deploy.md).
+Every push to the connected branch deploys a new version. If it does not, give the [Railway GitHub app](https://github.com/apps/railway-app/installations/new) access to the repository and connect it again in Settings → Source. Your own server, all settings and backups: [docs/deploy.md](docs/deploy.md).
 
 ## How it is built
 
