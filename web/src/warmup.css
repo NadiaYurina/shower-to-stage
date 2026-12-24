@@ -1,0 +1,26 @@
+#warmup { flex: none; padding: 0 0 40px; }
+#warmup h2 { margin: 0; font-size: clamp(23px,4vw,36px); }
+#warmup h3 { font: 650 25px var(--title); margin: 28px 0 0; }
+#warmup p, #wu-history { color: var(--dim); margin: 8px 0 18px; }
+.wu-head,.wu-controls { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.wu-head { justify-content:space-between; }
+.wu-programs,.wu-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; }
+.wu-programs button { background:var(--card); color:var(--voice); text-align:left; padding:20px; }
+.wu-programs strong { display:block; font:600 22px var(--title); margin-bottom:16px; }
+.wu-programs span { color:var(--card-text); }
+.wu-list { gap:0 24px; }
+.wu-list button { background:none; color:var(--text); border-top:1px solid var(--grid); border-radius:0; display:flex; align-items:center; gap:20px; padding:14px 6px; }
+.wu-list svg { fill:var(--voice); }
+#warmup button:hover { outline:2px solid var(--voice); outline-offset:-2px; }
+.wu-stage { background:var(--card); padding:clamp(14px,3vw,30px); border-radius:16px; margin-bottom:16px; }
+#wu-track { width:100%; display:block; margin:20px auto; background:repeating-linear-gradient(0deg,transparent 0 19%,var(--grid) 19% 20%); }
+#wu-progress { width:100%; height:8px; margin:18px 0; accent-color:var(--voice); }
+#wu-phase { font-size:22px; color:var(--voice); }
+.wu-controls button { min-width:46px; }
+#wu-start { margin-left:auto; }
+#wu-key { min-width:44px; text-align:center; }
+@media(max-width:600px){
+.wu-programs button { display:flex; justify-content:space-between; align-items:center; padding:14px; }
+.wu-programs strong { font-size:18px; margin:0; }
+.wu-controls label { width:100%; order:2; }
+}
