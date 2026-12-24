@@ -20,7 +20,7 @@ function local(): Plugin {
         req.on("end", () => {
           const route = `${req.method} ${req.url}`, slugs = existsSync(SONGS) ? readdirSync(SONGS).filter((slug) => existsSync(join(SONGS, slug, "song.json"))) : [];
           const answer = route === "GET /me" ? { user, setup: false }
-            : route === "GET /songs" ? slugs.map((slug) => describe(slug, join(SONGS, slug, "song.json")))
+            : route === "GET /songs" ? slugs.map((slug) => ({ ...describe(slug, join(SONGS, slug, "song.json")), open: true }))
             : route === "POST /me/voice" ? { voices: user.voices = [{ ...JSON.parse(body), created: Date.now() }, ...user.voices].slice(0, 10) }
             : route === "POST /me/favorites" ? { favorites: user.favorites = [...user.favorites.filter((slug) => slug !== JSON.parse(body).slug), ...(JSON.parse(body).on ? [JSON.parse(body).slug] : [])] }
             : route === "GET /users" ? [user] : null;

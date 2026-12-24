@@ -168,6 +168,9 @@ export class Lane {
     let previous: Judged | null = null;
     for (const point of singer.line) {
       if (point && previous && Math.abs(point.midi - previous.midi) <= JUMP_SEMITONES && point.time - previous.time <= MAX_GAP_SECONDS) {
+        // A miss is dashed: it differs from a hit without relying on color.
+        const miss = point.off !== null && !isHit(point.off);
+        if (miss && (point.time * PIXELS_PER_SECOND) % 18 > 9) { previous = point; continue; }
         ctx.strokeStyle = color(point.off);
         ctx.beginPath();
         ctx.moveTo(x(previous.time), y(previous.midi));

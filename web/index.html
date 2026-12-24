@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Shower to Stage</title>
+    <link rel="icon" type="image/png" href="/src/art/icon-512.png" />
+    <link rel="apple-touch-icon" href="/src/art/icon-180.png" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -11,7 +13,8 @@
     <p id="signed-out" role="alert" hidden>Your session has expired. Download the recordings you need, then <a href="">sign in again</a>.</p>
     <form id="sign" hidden>
       <a class="back" href="#">← Catalog</a>
-      <h1>Shower to Stage</h1>
+      <img src="/src/art/singer.webp" alt="" width="150" height="150" />
+      <h1 class="wordmark">Shower <i>to</i> Stage</h1>
       <h2 id="sign-title"></h2>
       <p id="sign-about"></p>
       <label>Name <input id="sign-name" name="username" autocomplete="username" maxlength="40" required /></label>
@@ -22,8 +25,9 @@
       <button id="sign-other" type="button" class="quiet"></button>
     </form>
     <section id="catalog" hidden>
-      <header>
-        <h1>Shower to Stage</h1>
+      <header id="masthead">
+        <h1 class="wordmark">Shower <span><i>to</i> Stage</span></h1>
+        <img src="/src/art/hero.webp" alt="Three cats in a studio: a sound engineer, a singer and a tape archivist" width="606" height="202" />
         <a id="me-in" class="back" href="#/sign">Sign in</a>
         <div id="me" hidden><span id="me-name"></span><a id="me-admin" href="#/admin" hidden>Songs and people</a><button id="me-password" class="link">Change password</button><button id="me-out" class="link">Log out</button></div>
       </header>
@@ -32,13 +36,14 @@
         <label>New password <input id="password-new" type="password" autocomplete="new-password" minlength="8" maxlength="200" required /></label>
         <button>Change</button><span id="password-note" role="status"></span>
       </form>
+      <div id="tools"><h2>Catalog</h2><p id="found" role="status">Loading…</p>
+        <input id="search" type="search" placeholder="Song or artist" aria-label="Find a song" autocomplete="off" /><button id="favorites" class="quiet" aria-pressed="false">★ Favorites</button></div>
+      <nav id="list" class="songs" aria-label="Songs"></nav>
       <aside id="voice-card">
+        <img src="/src/art/engineer.webp" alt="" width="96" height="96" />
         <p><strong id="voice-title">Get to know your voice</strong><span id="voice-about">Sing “ah” three times to see your range on a piano, your voice type and matching songs.</span></p>
         <a class="action" id="voice-open" href="#/voice">Test my voice</a>
       </aside>
-      <input id="search" type="search" placeholder="Song or artist" aria-label="Find a song" autocomplete="off" />
-      <div class="buttons"><p id="found" role="status">Loading…</p><button id="favorites" class="quiet" aria-pressed="false">★ Favorites</button></div>
-      <nav id="list" class="songs" aria-label="Songs"></nav>
     </section>
     <section id="admin" hidden>
       <header><a class="back" href="#">← Catalog</a><h1>Songs and people</h1></header>

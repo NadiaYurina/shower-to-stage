@@ -15,7 +15,6 @@ from pathlib import Path
 import pack
 
 SONGS = Path(__file__).resolve().parent.parent / "data" / "songs"
-PRIVATE = "Personal file for private testing, not for publication"
 LETTERS = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "a b v g d e e zh z i i k l m n o p r s t u f h ts ch sh sch - y - e yu ya".split()))
 
 
@@ -36,7 +35,7 @@ def main() -> None:
     parser.add_argument("files", type=Path, nargs="+")
     parser.add_argument("--duet", metavar="HIM,HER", help="duet of a man and a woman: their names separated by a comma; for a single file only")
     parser.add_argument("--language", help="ru, en, ...; detected automatically by default")
-    parser.add_argument("--credit", default=PRIVATE)
+    parser.add_argument("--credit", default="", help="source and license of the recording, shown under the song")
     parser.add_argument("--upload", metavar="URL", help="upload to the site right away; the admin key is taken from the SONG_TOKEN variable")
     parser.add_argument("--replace", action="store_true", help="replace the song if it is already on the site")
     args = parser.parse_args()

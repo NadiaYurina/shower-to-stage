@@ -53,7 +53,9 @@ for (const { slug } of store.songs()) if (!present.has(slug)) store.removeSong(s
 const setupCode = process.env.SETUP_CODE || code(16);
 if (!store.hasAdmin) console.log(`No admin yet. Sign up on the site with the code: ${process.env.SETUP_CODE ? "see the SETUP_CODE variable" : setupCode}`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".m4a": "audio/mp4" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".m4a": "audio/mp4", ".webp": "image/webp", ".png": "image/png" };
+/** Already compressed: gzip would only waste time. */
+const COMPRESSED = new Set([".m4a", ".webp", ".png"]);
 const COOKIE = "session";
 const same = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
@@ -300,7 +302,7 @@ function file(req, res, root, path) {
   // private: a copy stays only in the browser of the person who signed in.
   const headers = { "Content-Type": type, ETag: etag, "Cache-Control": "private, no-cache", Vary: "Accept-Encoding" };
   if (req.headers["if-none-match"] === etag) { res.writeHead(304, headers); return res.end(); }
-  const small = type !== TYPES[".m4a"] && /\bgzip\b(?!;q=0(\.0*)?\b)/.test(req.headers["accept-encoding"] ?? "") ? gzipped(full, etag) : null;
+  const small = !COMPRESSED.has(extname(path)) && /\bgzip\b(?!;q=0(\.0*)?\b)/.test(req.headers["accept-encoding"] ?? "") ? gzipped(full, etag) : null;
   res.writeHead(200, { ...headers, "Content-Length": small?.length ?? info.size, ...(small && { "Content-Encoding": "gzip" }) });
   if (req.method === "HEAD" || small) return res.end(req.method === "HEAD" ? undefined : small);
   // Someone closing the tab is normal; the file is closed automatically.

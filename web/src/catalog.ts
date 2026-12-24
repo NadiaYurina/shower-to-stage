@@ -84,6 +84,7 @@ export class Catalog {
       card.append(link, star);
       return card;
     }));
+    this.list.classList.toggle("no-favorites", this.filtered && !this.favorites.size);
     this.note.textContent = !this.songs.length ? "No songs yet: an admin will add the first one."
       : this.filtered && !this.favorites.size ? "No favorites yet: click ☆ next to a song."
       : !found.length ? "Nothing found. Try part of the title or the artist's name."
