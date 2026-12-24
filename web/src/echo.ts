@@ -1,30 +1,30 @@
 import FFT from "fft.js";
 
-/** Длина блока в отсчётах: столько же собирает capture.worklet.js. */
+/** Block length in samples: capture.worklet.js collects the same amount. */
 export const BLOCK = 512;
-/** Сколько прошлого музыки помним: задержка динамиков и микрофона плюс отзвук комнаты, секунды. */
+/** How much past music we remember: speaker and microphone latency plus the room's reverberation, seconds. */
 const MEMORY_SECONDS = 0.4;
-/** Как быстро модель комнаты забывает старое: ближе к 1 - стабильнее, дальше - быстрее привыкает к новому. */
+/** How fast the room model forgets the old: closer to 1 - more stable, further away - adapts to the new faster. */
 const FORGET = 0.9995;
 const NEAR_SMOOTHING = 0.8;
-/** Помогает ли вычитание, судим примерно по последним трём секундам музыки. */
+/** Whether the subtraction helps is judged by roughly the last three seconds of music. */
 const BENEFIT_SMOOTHING = 0.996;
-/** Быстрая проверка, около 0,1 с: в комнате что-то резко поменялось, и вычитание стало добавлять звук. */
+/** A quick check, about 0.1 s: something in the room changed abruptly and the subtraction started adding sound. */
 const HARM_SMOOTHING = 0.9;
-/** Тише этого музыка не играет. */
+/** Quieter than this, the music is not playing. */
 const MUSIC_POWER = 1e-8;
 const SIZE = BLOCK * 2, BINS = BLOCK + 1;
 
 /**
- * Вычитает из микрофона музыку, которую играет сама страница.
+ * Subtracts the music that the page itself plays from the microphone.
  *
- * Адаптивный фильтр Калмана по частотам (Enzner, Vary, 2006), разбитый на блоки: он сам узнаёт, как музыка
- * доходит от динамиков до микрофона, и продолжает учиться, пока человек поёт поверх неё.
+ * An adaptive frequency-domain Kalman filter (Enzner, Vary, 2006), split into blocks: it learns by itself how the music
+ * gets from the speakers to the microphone, and keeps learning while the person sings over it.
  */
 export class EchoCanceller {
   private readonly fft = new FFT(SIZE);
   private readonly parts: number;
-  /** Спектры последних блоков музыки по кругу, модель комнаты и её неуверенность. */
+  /** Spectra of the latest music blocks in a ring, the room model and its uncertainty. */
   private readonly music: Float64Array[];
   private readonly room: Float64Array[];
   private readonly doubt: Float64Array[];
@@ -32,12 +32,12 @@ export class EchoCanceller {
   private readonly history = new Float64Array(SIZE);
   private head = 0;
   private turn = 0;
-  /** Средняя мощность микрофона до и после вычитания. */
+  /** Average microphone power before and after the subtraction. */
   private before = 0;
   private after = 0;
   private lateBefore = 0;
   private lateAfter = 0;
-  /** Доля очищенного звука на выходе: меняется плавно, без щелчка. */
+  /** Share of cleaned sound in the output: changes smoothly, without a click. */
   private wet = 0;
   private readonly error = new Float64Array(BINS * 2);
   private readonly total = new Float64Array(BINS);
@@ -53,13 +53,13 @@ export class EchoCanceller {
     this.doubt = make(BINS, 1);
   }
 
-  /** На сколько децибел тише стал микрофон без музыки за последние секунды; около нуля - вычитать нечего. */
+  /** How many decibels quieter the microphone got without the music over the last seconds; near zero - nothing to subtract. */
   get benefit(): number {
     return 10 * Math.log10((this.before + 1e-12) / (this.after + 1e-12));
   }
 
-  /** mic и music - один и тот же отрезок времени; возвращает микрофон без музыки.
-      leaks - слышно ли музыку в микрофоне по независимому замеру; null - ещё неизвестно. */
+  /** mic and music are the same stretch of time; returns the microphone without the music.
+      leaks - whether an independent measurement hears the music in the microphone; null - not known yet. */
   process(mic: Float32Array, music: Float32Array, leaks: boolean | null): Float32Array {
     const { parts, near, error, total } = this;
     this.history.copyWithin(0, BLOCK);
@@ -103,7 +103,7 @@ export class EchoCanceller {
         d[k] = FORGET ** 2 * (1 - 0.5 * gain * power) * d[k]! + (1 - FORGET ** 2) * (w[a]! ** 2 + w[b]! ** 2);
       }
     }
-    // Каждая часть модели отвечает только за свой отрезок времени; по одной за блок, чтобы не тратить счёт.
+    // Each part of the model covers only its own stretch of time; one part per block, to save computation.
     for (let n = 0; n < 4; n++) {
       this.constrain(this.room[this.turn]!);
       this.turn = (this.turn + 1) % parts;
@@ -115,8 +115,8 @@ export class EchoCanceller {
       this.lateBefore = HARM_SMOOTHING * this.lateBefore + before;
       this.lateAfter = HARM_SMOOTHING * this.lateAfter + after;
     }
-    // Стало тише - ещё не доказательство: фильтр умеет вычесть и сам голос, если он поёт в унисон с музыкой.
-    // Поэтому, когда замер говорит, что музыки в микрофоне нет (наушники), отдаём звук как есть.
+    // Quieter is not proof yet: the filter can subtract the voice itself if it sings in unison with the music.
+    // So when the measurement says there is no music in the microphone (headphones), we return the sound as is.
     const useful = leaks !== false && this.after < this.before && this.lateAfter < 1.1 * this.lateBefore;
     const from = this.wet, to = (this.wet = useful ? 1 : 0);
     if (from + to < 2) for (let i = 0; i < BLOCK; i++) {

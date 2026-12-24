@@ -1,18 +1,16 @@
-# Как помочь
+# Contributing
 
-Коротко: сейчас помогают сообщения об ошибках и идеи, код от других начнём принимать после выбора лицензии.
+In short: bug reports and ideas are welcome now; code from others will be accepted once a license is chosen.
 
-Нашли ошибку - заведите issue: что делали, что ожидали, браузер и компьютер. Не прикладывайте чужие записи и тексты песен.
+Found a bug? Open an issue: what you did, what you expected, your browser and computer. Please do not attach other people's recordings or lyrics.
 
-Чужой код пока не принимаем: сначала нужно выбрать лицензию и условия для авторов. Идеи и сообщения об ошибках нужны уже сейчас.
+How to run and check the project: [docs/development.md](docs/development.md).
 
-Как запустить и проверить проект: [docs/development.md](docs/development.md).
+Rules:
 
-Правила:
+- the server has no external dependencies;
+- no songs, lyrics, keys or passwords in the repository;
+- a new server feature comes with a test in `server/tests`;
+- the page must work in Safari with the built-in microphone.
 
-- сервер остаётся без внешних зависимостей;
-- в репозитории нет песен, текстов песен, ключей и паролей;
-- новая возможность сервера приходит с проверкой в `server/tests`;
-- страница должна работать в Safari со встроенным микрофоном.
-
-Дыру в безопасности не описывайте в открытом issue: напишите через Security → Report a vulnerability.
+Do not describe a security hole in a public issue: contact the owner privately through their GitHub profile.

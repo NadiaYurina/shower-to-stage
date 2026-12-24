@@ -1,5 +1,5 @@
-// Сервер караоке: страница, вход, песни и пробы голоса. Без внешних зависимостей, нужен Node 24+.
-// Настройки - переменные окружения, они описаны в docs/deploy.md.
+// The server: page, accounts, songs and voice tests. No external dependencies, needs Node 24+.
+// Settings are environment variables, see docs/deploy.md.
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
@@ -9,71 +9,95 @@ import { pipeline } from "node:stream";
 import { pipeline as pipelineAsync } from "node:stream/promises";
 import { gzipSync } from "node:zlib";
 import { BundleError, FILES, SLUG, unpack } from "./bundle.mjs";
-import { describe } from "./catalog.mjs";
+import { describe, summary } from "./catalog.mjs";
 import { code, Store } from "./db.mjs";
 
 const { PORT = "3000", REGISTRATION = "invite", TRUST_PROXY = "", MAX_SONG_MB = "200" } = process.env;
 const DATA = resolve(process.env.DATA_DIR ?? "data"), PUBLIC = resolve(process.env.PUBLIC_DIR ?? "public");
 const SONGS = join(DATA, "songs"), TEMP = join(DATA, "tmp"), MAX_SONG = Number(MAX_SONG_MB) * 1024 * 1024;
-if (!["invite", "open"].includes(REGISTRATION)) throw new Error("REGISTRATION: invite или open");
-if (!(MAX_SONG > 0)) throw new Error("MAX_SONG_MB должно быть числом больше нуля");
+if (!["invite", "open"].includes(REGISTRATION)) throw new Error("REGISTRATION must be invite or open");
+if (!(MAX_SONG > 0)) throw new Error("MAX_SONG_MB must be a number above zero");
 
 mkdirSync(DATA, { recursive: true });
-// В контейнере стартуем от root только затем, чтобы забрать себе подключённый диск: хостинги отдают его root.
+// In the container we start as root only to take over the mounted disk: hosting providers give it to root.
 if (process.getuid?.() === 0 && process.env.RUN_AS) {
   const [uid, gid] = process.env.RUN_AS.split(":").map(Number);
-  if (statSync(DATA).uid !== uid) execFileSync("chown", ["-R", `${uid}:${gid}`, DATA]);
+  execFileSync("chown", ["-R", `${uid}:${gid}`, DATA]);
   process.setgroups([]);
   process.setgid(gid);
   process.setuid(uid);
 }
 mkdirSync(SONGS, { recursive: true });
+/** While a song is being replaced, its previous version waits here. If the server stopped halfway, it goes back. */
+const previous = (slug) => join(SONGS, `.old-${slug}`);
+for (const name of readdirSync(SONGS).filter((name) => name.startsWith(".old-"))) {
+  const place = join(SONGS, name.slice(5)), complete = FILES.every((file) => existsSync(join(place, file)));
+  if (!complete) rmSync(place, { recursive: true, force: true });
+  if (complete) rmSync(join(SONGS, name), { recursive: true, force: true }); else renameSync(join(SONGS, name), place);
+}
 rmSync(TEMP, { recursive: true, force: true });
 mkdirSync(TEMP);
 
 const store = new Store(join(DATA, "app.db"));
-// Папка с песнями главнее базы: их можно просто скопировать на диск, и после перезапуска они в каталоге.
+// The songs folder wins over the database: songs can simply be copied to the disk and appear after a restart.
 const present = new Set();
 for (const slug of readdirSync(SONGS).filter((name) => SLUG.test(name))) {
   try {
-    if (!FILES.every((name) => existsSync(join(SONGS, slug, name)))) throw new Error("не хватает файлов");
+    if (!FILES.every((name) => existsSync(join(SONGS, slug, name)))) throw new Error("files are missing");
     store.saveSong(describe(slug, join(SONGS, slug, "song.json")));
     present.add(slug);
-  } catch (error) { console.error(`Песня ${slug} пропущена: ${error.message}`); }
+  } catch (error) { console.error(`Song ${slug} skipped: ${error.message}`); }
 }
 for (const { slug } of store.songs()) if (!present.has(slug)) store.removeSong(slug);
 
-/** Код для первого админа: пока его нет, управлять сайтом может только тот, кто видит настройки или журнал сервера. */
+/** The code for the first admin: until there is one, only someone who sees the settings or the server log can take control. */
 const setupCode = process.env.SETUP_CODE || code(16);
-if (!store.hasAdmin) console.log(`Админа ещё нет. Зарегистрируйтесь на сайте с кодом: ${process.env.SETUP_CODE ? "он в переменной SETUP_CODE" : setupCode}`);
+if (!store.hasAdmin) console.log(`No admin yet. Sign up on the site with the code: ${process.env.SETUP_CODE ? "see the SETUP_CODE variable" : setupCode}`);
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".m4a": "audio/mp4" };
 const COOKIE = "session";
 const same = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
-/** Отказ с понятным человеку текстом. */
+/** A refusal with a text a person can understand. */
 class Refusal extends Error { constructor(status, text) { super(text); this.status = status; } }
 const refuse = (status, text) => { throw new Refusal(status, text); };
 
-/** Неудачные входы и регистрации за последние WINDOW мс: не больше TRIES с адреса и ALL_TRIES со всех вместе. */
-const TRIES = 10, ALL_TRIES = 200, WINDOW = 10 * 60_000, BUSY = 8;
-let failures = [], checking = 0;
-/** Проверка пароля долгая нарочно, поэтому попытку занимаем заранее: одновременные запросы не обойдут лимит. */
+/** One IPv6 household has a whole /64 of addresses, so they count as one. "::" stands for any number of zero groups. */
+function network(ip) {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail] = ip.toLowerCase().split("%")[0].split("::").map((part) => (part ? part.split(":") : []));
+  const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":");
+}
+
+/** Failed sign-ins and sign-ups: at most TRIES per address in WINDOW ms. There is no limit per name: a stranger could use it to lock out the admin. */
+const TRIES = 10, WINDOW = 10 * 60_000, BUSY = 8, REMEMBERED = 20_000;
+const failures = new Map();
+let checking = 0;
+/** Password checks are slow on purpose, so the attempt is counted up front: parallel requests cannot get around the limit. */
 async function guarded(ip, work) {
-  failures = failures.filter((f) => f.at > Date.now() - WINDOW);
-  if (failures.length >= ALL_TRIES || failures.filter((f) => f.ip === ip).length >= TRIES || checking >= BUSY) refuse(429, "Слишком много попыток, подождите 10 минут.");
-  const attempt = { ip, at: Date.now() };
-  failures.push(attempt);
+  const from = network(ip), now = Date.now();
+  let seen = failures.get(from);
+  if (!seen || seen.until < now) {
+    seen = { count: 0, until: now + WINDOW };
+    // The oldest go first, so memory stays bounded however many addresses there are.
+    failures.delete(from);
+    if (failures.size >= REMEMBERED) failures.delete(failures.keys().next().value);
+    failures.set(from, seen);
+  }
+  if (seen.count >= TRIES) refuse(429, "Too many attempts, wait 10 minutes.");
+  if (checking >= BUSY) refuse(429, "The server is busy, try again in a few seconds.");
+  seen.count++;
   checking++;
   try {
     const result = await work();
-    failures = failures.filter((f) => f !== attempt);
+    seen.count--;
     return result;
   } finally { checking--; }
 }
 
-/** Адресу из заголовка верим, только если перед нами точно стоит свой прокси. */
-const address = (req) => String((TRUST_PROXY && (req.headers["x-real-ip"] ?? req.headers["x-forwarded-for"]?.split(",").at(-1)?.trim())) || req.socket.remoteAddress);
+/** The address from a header is trusted only when our own proxy is known to be in front. */
+const address = (req) => String((TRUST_PROXY && req.headers["x-real-ip"]) || req.socket.remoteAddress);
 
 function signedIn(req) {
   const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
@@ -82,22 +106,22 @@ function signedIn(req) {
   return { user: key && store.session(key, "web"), key, token: false };
 }
 
-/** Менять что-либо по cookie можно только со своей страницы. */
+/** With a cookie, changes are accepted only from our own page. */
 function ownPage(req) {
   try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
 }
 
 const JSON_BYTES = 10_000;
 async function body(req) {
-  if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) refuse(415, "Нужен JSON.");
+  if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) refuse(415, "JSON is required.");
   const parts = [];
   let size = 0;
-  for await (const part of req) { if ((size += part.length) > JSON_BYTES) refuse(413, "Слишком большой запрос."); parts.push(part); }
+  for await (const part of req) { if ((size += part.length) > JSON_BYTES) refuse(413, "The request is too large."); parts.push(part); }
   try {
     const value = JSON.parse(Buffer.concat(parts).toString());
     if (value && typeof value === "object") return value;
-  } catch { /* ниже */ }
-  return refuse(400, "Запрос не читается.");
+  } catch { /* below */ }
+  return refuse(400, "The request cannot be read.");
 }
 
 function send(res, status, value, headers = {}) {
@@ -111,92 +135,110 @@ function cookie(req, key, seconds) {
 }
 
 const checkPassword = (password) => {
-  if (typeof password !== "string" || password.length < 8 || password.length > 200) refuse(400, "Пароль: от 8 до 200 знаков.");
+  if (typeof password !== "string" || password.length < 8 || password.length > 200) refuse(400, "Password: 8 to 200 characters.");
   return password;
 };
 const about = (user) => ({ id: user.id, name: user.name, role: user.role, voices: store.voices(user.id) });
-const enter = (req, res, user) => {
-  const { key, seconds } = store.startSession(user.id);
+const enter = (req, res, user, { key, seconds } = store.startSession(user.id)) => {
   send(res, 200, { user: about(user) }, cookie(req, key, seconds));
 };
 
-async function register(req, res) {
-  const { name, password, invite } = await body(req);
-  if (typeof name !== "string" || !/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,39}$/u.test(name.trim())) refuse(400, "Имя: от 2 до 40 букв или цифр.");
+async function register(req, res, { name, password, invite }) {
+  if (typeof name !== "string" || !/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,39}$/u.test(name.trim())) refuse(400, "Name: 2 to 40 letters or digits.");
   checkPassword(password);
   const given = typeof invite === "string" ? invite.trim() : "";
   const user = await guarded(address(req), async () => {
     const first = !store.hasAdmin;
     const allowed = () => (first ? !store.hasAdmin && same(given, setupCode) : REGISTRATION === "open" || same(given, store.invite()));
-    if (!allowed()) refuse(403, first ? "Сначала должен войти админ: нужен код из журнала сервера." : "Код приглашения не подошёл.");
-    return await store.addUser(name, password, first ? "admin" : "user", allowed) ?? refuse(409, "Такое имя уже занято.");
+    if (!allowed()) refuse(403, first ? "An admin must sign up first: the code is in the server log." : "The invitation code is wrong.");
+    return await store.addUser(name, password, first ? "admin" : "user", allowed) ?? refuse(409, "This name is already taken.");
   });
   enter(req, res, user);
 }
 
-async function login(req, res) {
-  const { name, password } = await body(req);
-  if (typeof name !== "string" || typeof password !== "string" || password.length > 200) refuse(400, "Нужны имя и пароль.");
-  enter(req, res, await guarded(address(req), async () => await store.checkUser(name, password) ?? refuse(401, "Имя или пароль не подошли.")));
+async function login(req, res, { name, password }) {
+  if (typeof name !== "string" || typeof password !== "string" || password.length > 200) refuse(400, "Name and password are required.");
+  const { user, session } = await guarded(address(req), async () => {
+    const user = await store.checkUser(name, password), session = user && store.signIn(user);
+    return session ? { user, session } : refuse(401, "Wrong name or password.");
+  });
+  enter(req, res, user, session);
 }
 
-/** Приём песни: сначала целиком на диск, потом проверка, и только целая песня заменяет прежнюю. */
+/** Receives a song: first the whole file to disk, then the checks, and only a complete song replaces the old one. */
 let uploading = 0;
-async function upload(req, res, user, replace) {
+async function upload(req, res, replace) {
   const size = Number(req.headers["content-length"] ?? 0);
-  if (size > MAX_SONG) refuse(413, `Файл больше ${MAX_SONG_MB} МБ.`);
-  if (uploading >= 2) refuse(429, "Уже загружаются две песни, подождите.");
+  if (size > MAX_SONG) refuse(413, `The file is larger than ${MAX_SONG_MB} MB.`);
+  if (uploading >= 2) refuse(429, "Two songs are already being uploaded, please wait.");
   uploading++;
   const work = join(TEMP, randomBytes(8).toString("hex")), file = `${work}.zip`;
   try {
     let got = 0;
-    await pipelineAsync(req, async function* (parts) { for await (const part of parts) { if ((got += part.length) > MAX_SONG) refuse(413, `Файл больше ${MAX_SONG_MB} МБ.`); yield part; } }, createWriteStream(file));
-    const { slug } = await unpack(file, work), place = join(SONGS, slug), entry = { ...describe(slug, join(work, "song.json")) };
-    if (existsSync(place) && !replace) refuse(409, `Песня «${entry.title}» уже есть в каталоге.`);
-    if (existsSync(place)) renameSync(place, `${work}.old`);
-    try { renameSync(work, place); } catch (error) { if (existsSync(`${work}.old`)) renameSync(`${work}.old`, place); throw error; }
-    store.saveSong(entry, user.id);
+    await pipelineAsync(req, async function* (parts) { for await (const part of parts) { if ((got += part.length) > MAX_SONG) refuse(413, `The file is larger than ${MAX_SONG_MB} MB.`); yield part; } }, createWriteStream(file));
+    const song = await unpack(file, work), { slug } = song, place = join(SONGS, slug), entry = summary(slug, song);
+    // The upload takes minutes: the role may have been taken away meanwhile. Nothing below waits, so it cannot change again.
+    const { user } = signedIn(req);
+    if (!user) refuse(401, "Sign in again.");
+    if (user.role !== "admin") refuse(403, "Only an admin can do this.");
+    if (existsSync(place) && !replace) refuse(409, `“${entry.title}” is already in the catalog.`);
+    const old = previous(slug), replaced = existsSync(place);
+    if (replaced) renameSync(place, old);
+    try {
+      renameSync(work, place);
+      store.saveSong(entry, user.id);
+    } catch (error) {
+      // Moved away in one step, not deleted in place: a stop halfway must not leave half a song there.
+      if (existsSync(place)) renameSync(place, work);
+      if (replaced) renameSync(old, place);
+      throw error;
+    }
+    rmSync(old, { recursive: true, force: true });
     send(res, 201, { slug, title: entry.title, artist: entry.artist });
   } finally {
     uploading--;
-    for (const path of [file, work, `${work}.old`]) rmSync(path, { recursive: true, force: true });
+    for (const path of [file, work]) rmSync(path, { recursive: true, force: true });
   }
 }
 
 const isNote = (midi) => Number.isInteger(midi) && midi >= 30 && midi <= 100;
 
-/** Всё под /api/. Кому что можно, решается здесь, а страница только прячет лишние кнопки. */
+/** Everything under /api/. Permissions are decided here; the page only hides the buttons. */
 async function api(req, res, path, query) {
-  const { user, key, token } = signedIn(req), route = `${req.method} ${path.replace(/^\/api\/(songs|users)\/[^/]+/, "/api/$1/:id")}`, id = path.split("/")[3];
-  if (req.method !== "GET" && !token && !ownPage(req)) refuse(403, "Откройте страницу заново.");
+  const route = `${req.method} ${path.replace(/^\/api\/(songs|users)\/[^/]+/, "/api/$1/:id")}`, id = path.split("/")[3];
+  // The body is read before the permission check: from the check to the change nothing waits.
+  const small = req.method === "POST" && route !== "POST /api/songs" ? await body(req) : {};
+  const { user, key, token } = signedIn(req);
+  if (req.method !== "GET" && !token && !ownPage(req)) refuse(403, "Reload the page.");
   if (route === "GET /api/me") return send(res, 200, { user: user ? about(user) : null, setup: !store.hasAdmin, registration: REGISTRATION });
-  if (route === "POST /api/register") return register(req, res);
-  if (route === "POST /api/login") return login(req, res);
-  if (!user) refuse(401, "Войдите ещё раз.");
-  // Ключ скрипта умеет только загружать песни: из утёкшего ключа нельзя сделать нового админа.
-  if (token && !["GET /api/songs", "POST /api/songs"].includes(route)) refuse(403, "Этим ключом можно только загружать песни.");
+  if (route === "POST /api/register") return register(req, res, small);
+  if (route === "POST /api/login") return login(req, res, small);
+  if (!user) refuse(401, "Sign in again.");
+  // A script key can only upload songs: a leaked key cannot create a new admin.
+  if (token && !["GET /api/songs", "POST /api/songs"].includes(route)) refuse(403, "This key can only upload songs.");
   switch (route) {
     case "GET /api/songs": return send(res, 200, store.songs());
     case "POST /api/logout": store.endSession(key); return send(res, 200, {}, cookie(req, "", 0));
     case "POST /api/me/voice": {
-      const { low, comfort, high } = await body(req);
-      if (![low, comfort, high].every(isNote) || low > comfort || comfort > high) refuse(400, "Диапазон голоса записан неверно.");
+      const { low, comfort, high } = small;
+      if (![low, comfort, high].every(isNote) || low > comfort || comfort > high) refuse(400, "The voice range is malformed.");
       store.addVoice(user.id, { low, comfort, high });
       return send(res, 201, { voices: store.voices(user.id) });
     }
     case "POST /api/me/password": {
-      const { old, password } = await body(req);
+      const { old, password } = small;
       checkPassword(password);
-      await guarded(address(req), async () => await store.checkUser(user.name, String(old ?? "")) ?? refuse(400, "Старый пароль не подошёл."));
-      await store.setPassword(user.id, password);
+      if (typeof old !== "string" || old.length > 200) refuse(400, "The old password is wrong.");
+      await guarded(address(req), async () => await store.checkUser(user.name, old) ?? refuse(400, "The old password is wrong."));
+      if (!await store.setPassword(user.id, password, () => signedIn(req).user?.id === user.id)) refuse(401, "Sign in again.");
       return enter(req, res, user);
     }
   }
-  if (user.role !== "admin") refuse(403, "Это может только админ.");
+  if (user.role !== "admin") refuse(403, "Only an admin can do this.");
   switch (route) {
-    case "POST /api/songs": return upload(req, res, user, query.get("replace") === "1");
+    case "POST /api/songs": return upload(req, res, query.get("replace") === "1");
     case "DELETE /api/songs/:id": {
-      if (!SLUG.test(id) || !store.removeSong(id)) refuse(404, "Такой песни нет.");
+      if (!SLUG.test(id) || !store.removeSong(id)) refuse(404, "There is no such song.");
       const gone = join(TEMP, randomBytes(8).toString("hex"));
       if (existsSync(join(SONGS, id))) renameSync(join(SONGS, id), gone);
       rmSync(gone, { recursive: true, force: true });
@@ -204,27 +246,27 @@ async function api(req, res, path, query) {
     }
     case "GET /api/users": return send(res, 200, store.users());
     case "POST /api/users/:id": {
-      const { role } = await body(req);
-      if (!["user", "admin"].includes(role)) refuse(400, "Роль: user или admin.");
-      if (!store.setRole(Number(id), role)) refuse(409, "Последнего админа убрать нельзя.");
+      const { role } = small;
+      if (!["user", "admin"].includes(role)) refuse(400, "Role: user or admin.");
+      if (!store.setRole(Number(id), role)) refuse(409, "The last admin cannot be removed.");
       return send(res, 200, {});
     }
     case "DELETE /api/users/:id":
-      if (!store.removeUser(Number(id))) refuse(409, "Такого пользователя нет, или это последний админ.");
+      if (!store.removeUser(Number(id))) refuse(409, "There is no such user, or this is the last admin.");
       return send(res, 200, {});
     case "POST /api/users/:id/password": {
       const password = code(12);
-      if (!await store.setPassword(Number(id), password)) refuse(404, "Такого пользователя нет.");
+      if (!await store.setPassword(Number(id), password, () => signedIn(req).user?.role === "admin")) refuse(404, "There is no such user.");
       return send(res, 200, { password });
     }
     case "GET /api/invite": return send(res, 200, { invite: store.invite() });
     case "POST /api/invite": return send(res, 200, { invite: store.invite(true) });
     case "POST /api/token": return send(res, 201, { token: store.startSession(user.id, "token").key });
   }
-  refuse(404, "Такого адреса нет.");
+  refuse(404, "There is no such address.");
 }
 
-/** Настоящий файл внутри root или null: ссылка наружу не считается. */
+/** A real file inside root, or null: a link to the outside does not count. */
 function inside(root, path) {
   try {
     const full = realpathSync(resolve(root, "." + path)), info = statSync(full);
@@ -233,10 +275,10 @@ function inside(root, path) {
 }
 
 const packed = new Map(), PACKED = 60;
-/** Сжатый файл из памяти; ключ с etag, поэтому обновлённый сожмётся заново. */
+/** A compressed file from memory; checked by etag, so an updated file is compressed again. */
 function gzipped(full, etag) {
   const ready = packed.get(full)?.etag === etag ? packed.get(full) : { etag, body: gzipSync(readFileSync(full)) };
-  // Последние нужные - в конце; самые старые забываем, чтобы память не росла вместе с каталогом.
+  // Recently used ones go last; the oldest are dropped so that memory does not grow with the catalog.
   packed.delete(full);
   packed.set(full, ready);
   if (packed.size > PACKED) packed.delete(packed.keys().next().value);
@@ -247,13 +289,13 @@ function file(req, res, root, path) {
   const type = TYPES[extname(path)], found = type && inside(root, path);
   if (!found) { res.writeHead(404); return res.end(); }
   const { full, info } = found, etag = `"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`;
-  // private: копия остаётся только в браузере того, кто вошёл.
+  // private: a copy stays only in the browser of the person who signed in.
   const headers = { "Content-Type": type, ETag: etag, "Cache-Control": "private, no-cache", Vary: "Accept-Encoding" };
   if (req.headers["if-none-match"] === etag) { res.writeHead(304, headers); return res.end(); }
   const small = type !== TYPES[".m4a"] && /\bgzip\b(?!;q=0(\.0*)?\b)/.test(req.headers["accept-encoding"] ?? "") ? gzipped(full, etag) : null;
   res.writeHead(200, { ...headers, "Content-Length": small?.length ?? info.size, ...(small && { "Content-Encoding": "gzip" }) });
   if (req.method === "HEAD" || small) return res.end(req.method === "HEAD" ? undefined : small);
-  // Человек закрыл вкладку - обычное дело, файл при этом закрывается сам.
+  // Someone closing the tab is normal; the file is closed automatically.
   pipeline(createReadStream(full), res, () => {});
 }
 
@@ -262,31 +304,33 @@ const server = createServer(async (req, res) => {
     res.setHeader("X-Robots-Tag", "noindex");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
-    // Не no-referrer: с ним браузер скрывает Origin и при запросах со своей же страницы.
+    // Not no-referrer: with it the browser hides Origin even on requests from our own page.
     res.setHeader("Referrer-Policy", "same-origin");
     const url = new URL(req.url, "http://site"), path = decodeURIComponent(url.pathname);
     if (path === "/health") return res.end("ok");
     if (path.startsWith("/api/")) return await api(req, res, path, url.searchParams);
-    if (req.method !== "GET" && req.method !== "HEAD") refuse(405, "Так нельзя.");
+    if (req.method !== "GET" && req.method !== "HEAD") refuse(405, "This method is not allowed.");
     if (path.startsWith("/songs/")) {
-      if (!signedIn(req).user) refuse(401, "Войдите ещё раз.");
+      // A script key does not open songs: it only uploads them.
+      const { user, token } = signedIn(req);
+      if (!user || token) refuse(401, "Sign in again.");
       const [, , slug, name, ...rest] = path.split("/");
-      if (!SLUG.test(slug) || !FILES.includes(name) || rest.length) refuse(404, "Такой песни нет.");
+      if (!SLUG.test(slug) || !FILES.includes(name) || rest.length) refuse(404, "There is no such song.");
       return file(req, res, SONGS, `/${slug}/${name}`);
     }
     return file(req, res, PUBLIC, path === "/" ? "/index.html" : path);
   } catch (error) {
-    // Отказали, не дочитав запрос: соединение дальше использовать нельзя.
+    // Refused before reading the whole request: the connection cannot be reused.
     if (!req.complete && !res.headersSent) res.setHeader("Connection", "close");
     const status = error instanceof Refusal ? error.status : error instanceof BundleError ? 422 : error instanceof URIError || error.code === "ERR_INVALID_URL" ? 400 : 500;
     if (status === 500 && error.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error(error);
     if (res.headersSent || res.destroyed) return res.destroy();
-    send(res, status, { error: status === 500 ? "На сервере что-то сломалось." : status === 400 && !(error instanceof Refusal) ? "Неверный адрес." : error.message });
+    send(res, status, { error: status === 500 ? "Something broke on the server." : status === 400 && !(error instanceof Refusal) ? "Bad address." : error.message });
   }
 });
-// Большая песня по медленной сети идёт долго; молчащие соединения при этом закрываются через две минуты.
+// A large song takes long on a slow network; silent connections are closed after two minutes.
 server.requestTimeout = 30 * 60_000;
-server.setTimeout(120_000).listen(Number(PORT), () => console.log(`Сайт на порту ${PORT}, песен: ${store.songs().length}`));
+server.setTimeout(120_000).listen(Number(PORT), () => console.log(`Listening on port ${PORT}, songs: ${store.songs().length}`));
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {
   server.close(() => { store.close(); process.exit(0); });
   server.closeIdleConnections();

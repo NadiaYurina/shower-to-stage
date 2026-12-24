@@ -1,6 +1,6 @@
 import { level, limit, peak, PEAK, scale, singing } from "./loudness.ts";
 
-/** Столько после остановки песни ещё пишем: голос идёт от динамиков через комнату и приходит позже музыки. */
+/** How long we keep recording after the song stops: the voice travels from the speakers through the room and arrives later than the music. */
 export const TAIL_SECONDS = 0.8;
 
 export interface SoundBlock { voice: Float32Array; left: Float32Array; right: Float32Array; firstFrame: number }
@@ -9,10 +9,10 @@ type Track = "voice" | "left" | "right";
 
 const pack = (samples: Float32Array) => Int16Array.from(samples, (v) => Math.max(-1, Math.min(1, v)) * 32767);
 
-/** Пишет голос и то, что играла страница, прямо в память браузера; на сервер ничего не уходит. */
+/** Records the voice and what the page played straight into browser memory; nothing goes to the server. */
 export class Recorder {
   private chunks: Chunk[] = [];
-  /** Отрезки, когда песня играла, в отсчётах AudioContext. Паузы в запись не попадают. */
+  /** Stretches when the song was playing, in AudioContext samples. Pauses are not recorded. */
   private parts: { from: number; until: number }[] = [];
   private readonly rate: number;
 
@@ -20,30 +20,30 @@ export class Recorder {
     this.rate = rate;
   }
 
-  /** Песня пошла в этот миг по часам AudioContext. */
+  /** The song started at this moment on the AudioContext clock. */
   start(at: number): void {
     this.finish(at);
     this.parts.push({ from: Math.round(at * this.rate), until: Infinity });
   }
 
-  /** Музыка остановилась; голос, который ещё в пути, дозаписывается TAIL_SECONDS. */
+  /** The music stopped; the voice still on its way is recorded for another TAIL_SECONDS. */
   finish(at: number): void {
     const part = this.parts.at(-1);
     if (part) part.until = Math.max(part.from, Math.min(part.until, Math.round(at * this.rate)));
   }
 
   add({ voice, left, right, firstFrame }: SoundBlock): void {
-    // После быстрой перемотки блок нужен сразу двум отрезкам: хвосту старого и началу нового.
+    // After a quick seek two stretches need the same block: the tail of the old one and the start of the new one.
     const wanted = this.parts.some((part) => firstFrame + voice.length > part.from && firstFrame < part.until + TAIL_SECONDS * this.rate);
     if (wanted) this.chunks.push({ first: firstFrame, voice: pack(voice), left: pack(left), right: pack(right) });
   }
 
-  /** Последние звуки голоса уже пришли. */
+  /** The last sounds of the voice have arrived. */
   get complete(): boolean {
     return this.end >= (this.parts.at(-1)?.until ?? 0) + TAIL_SECONDS * this.rate;
   }
 
-  /** Сколько песни записано, секунды. */
+  /** How much of the song is recorded, seconds. */
   get duration(): number {
     const end = this.end;
     return this.parts.reduce((sum, part) => sum + Math.max(0, Math.min(part.until, end) - part.from), 0) / this.rate;
@@ -54,7 +54,7 @@ export class Recorder {
     return last ? last.first + last.voice.length : -Infinity;
   }
 
-  /** Дорожка подряд по всем отрезкам; shift - на сколько отсчётов позже она пришла. */
+  /** A track with all stretches in a row; shift - how many samples later it arrived. */
   private track(name: Track, shift = 0): Float32Array {
     const parts = this.parts.map(({ from, until }) => ({ from, length: Math.max(0, Math.min(until, this.end) - from) }));
     const out = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
@@ -69,14 +69,14 @@ export class Recorder {
     return out;
   }
 
-  /** Один голос; строка в строку с музыкой, чтобы его можно было свести в другой программе. */
+  /** The voice alone; aligned with the music, so that it can be mixed in another program. */
   voice(delay: number): Blob {
     const voice = this.track("voice", Math.round(delay * this.rate));
     if (singing(voice, this.rate)) scale(voice, Math.min(20, PEAK / peak(voice)));
     return wav([voice], this.rate);
   }
 
-  /** Голос вместе с музыкой. loudness - поправка к автоподбору громкости голоса, децибелы. */
+  /** The voice together with the music. loudness - correction to the automatic voice loudness, decibels. */
   mix(delay: number, loudness: number): Blob {
     const voice = this.track("voice", Math.round(delay * this.rate)), left = this.track("left"), right = this.track("right");
     level(voice, [left, right], this.rate);

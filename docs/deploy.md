@@ -1,51 +1,49 @@
-# Свой сервер
+# Deploying
 
-Нужны один контейнер и один постоянный диск, подключённый в `/data`. На нём лежат песни (`/data/songs`) и база (`/data/app.db`). Без диска всё пропадёт при следующей выкладке. Запускайте одну копию сервера: SQLite не рассчитан на несколько.
+You need one container and one persistent disk mounted at `/data`. It holds the songs (`/data/songs`) and the database (`/data/app.db`). Without the disk everything is lost on the next deploy. Run a single copy of the server: SQLite is not meant for several.
 
-## Настройки
+## Settings
 
-| Переменная | По умолчанию | Что делает |
+| Variable | Default | What it does |
 |---|---|---|
-| `SETUP_CODE` | случайный, в журнале | код для первого админа; после его регистрации не действует |
-| `REGISTRATION` | `invite` | `invite` - вход по приглашению, `open` - регистрируется любой |
-| `TRUST_PROXY` | пусто | поставьте `1`, если перед сервером свой прокси или хостинг: тогда лимит попыток входа считается по адресу человека |
-| `MAX_SONG_MB` | `200` | предел размера одной песни |
-| `PORT` | `3000` | порт |
-| `DATA_DIR` | `/data` в контейнере | папка с песнями и базой |
+| `SETUP_CODE` | random, in the log | the code for the first admin; stops working once they sign up |
+| `REGISTRATION` | `invite` | `invite`: sign-up by invitation, `open`: anyone can sign up |
+| `TRUST_PROXY` | empty | set to `1` if your own proxy or a hosting provider is in front; sign-in limits then use the visitor's address from `X-Real-IP` |
+| `MAX_SONG_MB` | `200` | size limit for one song |
+| `PORT` | `3000` | port |
+| `DATA_DIR` | `/data` in the container | folder for songs and the database |
 
-`TRUST_PROXY=1` без прокси ставить нельзя: адрес можно будет подделать.
+Do not set `TRUST_PROXY=1` without a proxy: visitors could fake their address.
 
-## Дома
+## At home
 
-`docker compose up -d --build`, сайт на http://localhost:3000. Другой порт: `PORT=8080 docker compose up -d`.
+Run `docker compose up -d --build` and open http://localhost:3000. For another port: `PORT=8080 docker compose up -d`.
 
-## Для друзей, на своём сервере
+## Your own server
 
-Микрофон работает только по https. Проще всего поставить впереди [Caddy](https://caddyserver.com), он сам получает сертификат. `Caddyfile`:
+The microphone works only over https. The simplest way is to put [Caddy](https://caddyserver.com) in front: it gets a certificate by itself. `Caddyfile`:
 
 ```
 karaoke.example.com {
-    reverse_proxy 127.0.0.1:3000
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Real-IP {remote_host}
+    }
 }
 ```
 
-Контейнер запустите с `TRUST_PROXY=1`.
+Start the container with `TRUST_PROXY=1`.
 
-## Railway из GitHub
+With another proxy, make sure it keeps the original `Host`, sets `X-Forwarded-Proto` to `https`, and overwrites `X-Real-IP` with the visitor's address. Otherwise sign-in fails, the session cookie is not marked secure, or sign-in limits can be bypassed.
 
-1. New Project → Deploy from GitHub repo, выберите репозиторий. Railway возьмёт `Dockerfile` и `railway.json` из корня.
-2. Подключите к сервису Volume с путём `/data`.
-3. Добавьте переменные `TRUST_PROXY=1` и свой `SETUP_CODE`.
-4. Settings → Networking → Generate Domain.
-5. Откройте адрес и зарегистрируйтесь с кодом.
+## Railway
 
-Дальше каждый push в выбранную ветку выкладывает новую версию.
+The steps are in the [README](../README.md#deploy-to-railway).
 
-## Песни и копия
+## Songs and backups
 
-Если папки песен уже лежат в `/data/songs`, сервер сам внесёт их в каталог при запуске.
+If song folders are already in `/data/songs`, the server adds them to the catalog when it starts.
 
-Для копии остановите сервер и сохраните весь `/data`:
+To make a backup, stop the server and save all of `/data`:
 
 ```bash
 docker compose stop
@@ -53,4 +51,4 @@ docker compose cp karaoke:/data ./backup
 docker compose start
 ```
 
-Забытый пароль меняет админ в разделе «Песни и люди». Почты в проекте нет.
+An admin resets forgotten passwords in "Songs and people". The project does not send email.

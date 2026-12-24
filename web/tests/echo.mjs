@@ -1,5 +1,5 @@
-// Пение поверх музыки из динамиков: модель комнаты вместо живого микрофона.
-// node tests/echo.mjs [0|1|2|tones]   (номер голоса или искусственные звуки; без него все голоса; нужны разобранные песни в data/songs и ffmpeg)
+// Singing over music from the speakers: a room model instead of a live microphone.
+// node tests/echo.mjs [0|1|2|tones]   (voice number or synthetic sounds; all voices without it; needs analyzed songs in data/songs and ffmpeg)
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { DelayMeter } from "../src/delay.ts";
@@ -16,7 +16,7 @@ let seed = 7;
 const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647) * 2 - 1;
 const power = (x) => x.reduce((s, v) => s + v * v, 0) / x.length;
 
-/** Динамик ноутбука (слабый бас, лёгкие искажения), путь 85 мс, отзвук комнаты. */
+/** A laptop speaker (weak bass, slight distortion), an 85 ms path, room reverberation. */
 function room(music) {
   const out = new Float32Array(music.length), taps = [[4080, 1]];
   for (let n = 0; n < 220; n++) { const t = Math.floor(Math.abs(random()) * 9600); taps.push([4080 + 40 + t, 0.22 * random() * Math.exp(-t / 2400)]); }
@@ -44,8 +44,8 @@ function run(mic, music, song, voice, from, cancel, skip = 8) {
     heard++;
     if (Math.abs(point.midi - target) <= 1) near++;
   }
-  return { верно: Math.round((100 * near) / sung), мимо: Math.round((100 * (heard - near)) / sung), призрак: Math.round((100 * ghost) / quiet),
-    подавление: cancel ? Math.round(10 * Math.log10(before / after)) : 0, счёт: +((100 * spent) / (mic.length / RATE * 1000)).toFixed(1), путь: cancel ? meter.delay : null, пик: cancel ? [meter.latest.height, meter.latest.over].map((v) => +v.toFixed(3)) : 0 };
+  return { hit: Math.round((100 * near) / sung), miss: Math.round((100 * (heard - near)) / sung), ghost: Math.round((100 * ghost) / quiet),
+    suppression: cancel ? Math.round(10 * Math.log10(before / after)) : 0, load: +((100 * spent) / (mic.length / RATE * 1000)).toFixed(1), path: cancel ? meter.delay : null, peak: cancel ? [meter.latest.height, meter.latest.over].map((v) => +v.toFixed(3)) : 0 };
 }
 
 const voices = [["code-monkey", "lead", 0, 12], [DUET, "male", 0, 330], [DUET, "female", 1, 330]];
@@ -55,7 +55,7 @@ if (process.argv[2] === "tones") {
   process.exit(failed ? 1 : 0);
 }
 
-/** Звуки, на которых легко ошибиться: музыки в микрофоне нет, но она похожа на голос. */
+/** Sounds that are easy to get wrong: there is no music in the microphone, but it resembles the voice. */
 function tones() {
   const length = RATE * 12, white = Float32Array.from({ length }, () => 0.3 * random());
   const tone = (hz, vibrato = 0, phase = 0, parts = [1, 0.5, 0.3]) => {
@@ -75,27 +75,27 @@ function tones() {
       const out = canceller.process(m, x, meter.leaks);
       if (i > seconds * RATE) { before += power(m); after += power(out); seen.add(meter.delay === null ? null : Math.round(meter.delay * 1000)); }
     }
-    return { тише_на_дБ: +(10 * Math.log10(before / after)).toFixed(1), сдвиг_мс: [...seen] };
+    return { quieterDb: +(10 * Math.log10(before / after)).toFixed(1), delayMs: [...seen] };
   };
-  const check = (name, r, ok) => { failed ||= !ok; console.log(ok ? "ОК " : "НЕТ", name, JSON.stringify(r)); };
-  const intact = (r) => Math.abs(r.тише_на_дБ) < 0.3 && r.сдвиг_мс.every((d) => d === null);
+  const check = (name, r, ok) => { failed ||= !ok; console.log(ok ? "OK  " : "FAIL", name, JSON.stringify(r)); };
+  const intact = (r) => Math.abs(r.quieterDb) < 0.3 && r.delayMs.every((d) => d === null);
   const music = tone(220);
-  for (const [name, voice] of [["унисон", tone(220, 0, 1, [0.6, 0.8, 0.2])], ["унисон с вибрато", tone(220, 0.2, 1)], ["на четыре полутона выше", tone(277.2, 0.2)]]) {
+  for (const [name, voice] of [["unison", tone(220, 0, 1, [0.6, 0.8, 0.2])], ["unison with vibrato", tone(220, 0.2, 1)], ["four semitones higher", tone(277.2, 0.2)]]) {
     const r = feed(voice, music);
-    check(`наушники, ${name}: голос цел`, r, intact(r));
+    check(`headphones, ${name}: the voice is intact`, r, intact(r));
   }
   for (const ms of [100, 125, 180]) {
     const r = feed(white.map((_, i) => white[i + ms * 48] ?? 0), white);
-    check(`микрофон раньше музыки на ${ms} мс - не сдвиг`, r, r.сдвиг_мс.every((d) => d === null));
+    check(`microphone ahead of the music by ${ms} ms - not a delay`, r, r.delayMs.every((d) => d === null));
   }
   for (const rate of [44100, 88200, 96000]) {
     const shift = (ms) => white.map((_, i) => white[i + Math.round((ms * rate) / 1000)] ?? 0);
-    const early = [100, 125, 180].flatMap((ms) => feed(shift(ms), white, 4, rate).сдвиг_мс), path = feed(shift(-85), white, 4, rate).сдвиг_мс;
-    check(`частота ${rate}: опережение не сдвиг, настоящий путь 85 мс`, { early, path }, early.every((d) => d === null) && path.length === 1 && path[0] === 85);
+    const early = [100, 125, 180].flatMap((ms) => feed(shift(ms), white, 4, rate).delayMs), path = feed(shift(-85), white, 4, rate).delayMs;
+    check(`rate ${rate}: being ahead is not a delay, the real path is 85 ms`, { early, path }, early.every((d) => d === null) && path.length === 1 && path[0] === 85);
   }
-  // Надели наушники посреди песни: старый сдвиг забывается, звук не становится громче.
+  // Headphones put on mid-song: the old delay is forgotten, the sound does not get louder.
   const half = length / 2, r = feed(white.map((_, i) => (i < half ? 0.5 * (white[i - 4080] ?? 0) : music[i])), white, 6.1);
-  check("музыка исчезла из микрофона", r, r.сдвиг_мс.includes(null) && r.тише_на_дБ > -0.5);
+  check("the music disappeared from the microphone", r, r.delayMs.includes(null) && r.quieterDb > -0.5);
 }
 for (const [slug, stem, voice, from] of process.argv[2] ? [voices[process.argv[2]]] : voices) {
   if (!existsSync(`${songs}${slug}/${stem}.flac`)) continue;
@@ -105,34 +105,34 @@ for (const [slug, stem, voice, from] of process.argv[2] ? [voices[process.argv[2
     const gain = ratio === null ? 0 : Math.sqrt((power(echo) / power(singer)) * 10 ** (ratio / 10));
     return Float32Array.from(sound, (v, i) => v + gain * singer[i] + 0.0005 * random());
   };
-  const check = (name, r, ok) => { failed ||= !ok; console.log(ok ? "ОК " : "НЕТ", who, "-", name, JSON.stringify(r)); };
+  const check = (name, r, ok) => { failed ||= !ok; console.log(ok ? "OK  " : "FAIL", who, "-", name, JSON.stringify(r)); };
   const go = (mic, played = music, skip) => run(mic, played, song, voice, from, true, skip);
-  const near = (r) => Math.abs((r.путь ?? 0) - 0.085) < 0.003;
+  const near = (r) => Math.abs((r.path ?? 0) - 0.085) < 0.003;
   const none = new Float32Array(music.length);
 
   let r = go(mix(echo, 0));
-  check("голос вровень с музыкой", r, r.верно >= 80 && near(r));
+  check("voice level with the music", r, r.hit >= 80 && near(r));
   r = go(mix(echo, -10));
-  check("голос тише музыки на 10 дБ", r, r.верно >= 70 && near(r));
+  check("voice 10 dB quieter than the music", r, r.hit >= 70 && near(r));
   r = go(mix(echo, null));
-  check("человек молчит", r, r.мимо + r.призрак <= 1 && near(r));
+  check("the person is silent", r, r.miss + r.ghost <= 1 && near(r));
   r = go(mix(echo, null), music, 1);
-  check("человек молчит, считая с первой секунды", r, r.мимо + r.призрак <= 5);
-  // Ноутбук подвинули или громкость системы убавили посреди песни.
+  check("the person is silent, counting from the first second", r, r.miss + r.ghost <= 5);
+  // The laptop was moved or the system volume turned down mid-song.
   r = go(mix(echo.map((v, i) => (i < echo.length / 2 ? v : 0.4 * (echo[i - 90] ?? 0))), 0));
-  check("звук в комнате поменялся", r, r.верно >= 75);
+  check("the sound in the room changed", r, r.hit >= 75);
   for (const db of [10, 20]) {
     r = go(mix(echo, db));
-    check(`голос громче музыки на ${db} дБ`, r, r.верно >= 85 && near(r));
+    check(`voice ${db} dB louder than the music`, r, r.hit >= 85 && near(r));
   }
-  // В наушниках вычитать нечего: пение должно остаться целым, а задержка - неизвестной.
+  // With headphones there is nothing to subtract: the singing must stay intact and the delay unknown.
   const plain = run(mix(none, 0), music, song, voice, from, false);
   r = go(mix(none, 0));
-  check("наушники", { ...r, без_вычитания: plain.верно }, r.верно >= plain.верно - 2 && r.путь === null);
+  check("headphones", { ...r, withoutCancel: plain.hit }, r.hit >= plain.hit - 2 && r.path === null);
   if (stem !== "lead") {
     const other = read(`${songs}${slug}/${stem === "male" ? "female" : "male"}.flac`, from);
     r = go(mix(none, 0), music.map((v, i) => v + other[i]));
-    check("наушники, играет второй певец", { ...r, без_вычитания: plain.верно }, r.верно >= plain.верно - 2 && r.путь === null);
+    check("headphones, the second singer is playing", { ...r, withoutCancel: plain.hit }, r.hit >= plain.hit - 2 && r.path === null);
   }
 }
 process.exit(failed ? 1 : 0);

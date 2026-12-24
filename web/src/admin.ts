@@ -1,4 +1,4 @@
-import { api, type User } from "./api";
+import { api, signedOut, type User } from "./api";
 import type { Entry } from "./catalog";
 
 type Find = <T extends HTMLElement>(id: string) => T;
@@ -8,14 +8,14 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", classNam
   return Object.assign(document.createElement(tag), { textContent: text, className });
 }
 
-/** Раздел админа: песни, люди, приглашение и ключ для скрипта. */
+/** Admin section: songs, people, the invite and the key for the script. */
 export class AdminPage {
   private readonly $: Find;
   private readonly me: User;
   private readonly changed: () => Promise<void>;
   private queue: Promise<void> = Promise.resolve();
 
-  /** changed - перечитать каталог после загрузки или удаления песни. */
+  /** changed - reload the catalog after a song is uploaded or deleted. */
   constructor($: Find, me: User, changed: () => Promise<void>) {
     this.$ = $;
     this.me = me;
@@ -25,11 +25,11 @@ export class AdminPage {
     drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
     drop.addEventListener("dragleave", () => drop.classList.remove("over"));
     drop.addEventListener("drop", (event) => { event.preventDefault(); drop.classList.remove("over"); this.add([...event.dataTransfer?.files ?? []]); });
-    $("invite-copy").addEventListener("click", () => void this.act(async () => { await navigator.clipboard.writeText($("invite-link").textContent!); return "Ссылка скопирована."; }));
-    this.twice($<HTMLButtonElement>("invite-new"), "Старая перестанет работать. Заменить?", async () => { this.showInvite(await api("POST", "invite", {})); return "Готова новая ссылка."; });
-    this.twice($<HTMLButtonElement>("token-new"), "Прежний ключ перестанет работать. Создать?", async () => {
+    $("invite-copy").addEventListener("click", () => void this.act(async () => { await navigator.clipboard.writeText($("invite-link").textContent!); return "Link copied."; }));
+    this.twice($<HTMLButtonElement>("invite-new"), "The old link will stop working. Replace?", async () => { this.showInvite(await api("POST", "invite", {})); return "The new link is ready."; });
+    this.twice($<HTMLButtonElement>("token-new"), "The previous key will stop working. Create?", async () => {
       $("token").textContent = (await api<{ token: string }>("POST", "token", {})).token;
-      return "Ключ показан один раз, сохраните его.";
+      return "The key is shown only once, so save it.";
     });
   }
 
@@ -45,8 +45,8 @@ export class AdminPage {
 
   showSongs(songs: Entry[]): void {
     this.$("admin-songs").replaceChildren(...songs.map(({ slug, title, artist }) => {
-      const row = make("li"), remove = make("button", "Удалить", "quiet");
-      this.twice(remove, "Точно удалить?", async () => { await api("DELETE", `songs/${slug}`); await this.changed(); return `«${title}» удалена.`; });
+      const row = make("li"), remove = make("button", "Delete", "quiet");
+      this.twice(remove, "Really delete?", async () => { await api("DELETE", `songs/${slug}`); await this.changed(); return `“${title}” deleted.`; });
       row.append(make("span", `${artist} - ${title}`), remove);
       return row;
     }));
@@ -60,18 +60,18 @@ export class AdminPage {
     const reload = async () => this.showPeople(await api<Person[]>("GET", "users"));
     this.$("admin-users").replaceChildren(...people.map(({ id, name, role }) => {
       const row = make("li"), admin = role === "admin";
-      row.append(make("span", admin ? `${name}, админ` : name));
-      if (id === this.me.id) { row.append(make("small", "это вы")); return row; }
-      const change = make("button", admin ? "Сделать обычным" : "Сделать админом", "quiet"), reset = make("button", "Новый пароль", "quiet"), remove = make("button", "Удалить", "quiet");
-      this.twice(change, "Точно?", async () => { await api("POST", `users/${id}`, { role: admin ? "user" : "admin" }); await reload(); return `${name}: роль изменена.`; });
-      this.twice(reset, "Старый перестанет работать. Сменить?", async () => `${name}, новый пароль: ${(await api<{ password: string }>("POST", `users/${id}/password`, {})).password}`);
-      this.twice(remove, "Точно удалить?", async () => { await api("DELETE", `users/${id}`); await reload(); return `${name}: вход удалён.`; });
+      row.append(make("span", admin ? `${name}, admin` : name));
+      if (id === this.me.id) { row.append(make("small", "this is you")); return row; }
+      const change = make("button", admin ? "Make regular" : "Make admin", "quiet"), reset = make("button", "New password", "quiet"), remove = make("button", "Delete", "quiet");
+      this.twice(change, "Are you sure?", async () => { await api("POST", `users/${id}`, { role: admin ? "user" : "admin" }); await reload(); return `${name}: role changed.`; });
+      this.twice(reset, "The old one will stop working. Change?", async () => `${name}, new password: ${(await api<{ password: string }>("POST", `users/${id}/password`, {})).password}`);
+      this.twice(remove, "Really delete?", async () => { await api("DELETE", `users/${id}`); await reload(); return `${name}: account deleted.`; });
       row.append(change, reset, remove);
       return row;
     }));
   }
 
-  /** Опасное действие - вторым нажатием на ту же кнопку. */
+  /** A dangerous action takes a second click on the same button. */
   private twice(button: HTMLButtonElement, question: string, work: () => Promise<string>): void {
     const name = button.textContent!;
     let timer = 0;
@@ -87,10 +87,10 @@ export class AdminPage {
     try { this.$("admin-note").textContent = await work() ?? ""; } catch (error) { this.$("admin-note").textContent = (error as Error).message; }
   }
 
-  /** Песни идут по одной: так виден ход и не забивается сеть. */
+  /** Songs go one at a time: this shows the progress and does not clog the network. */
   private add(files: File[]): void {
     for (const file of files) {
-      const row = make("li"), state = make("span", "ждёт очереди");
+      const row = make("li"), state = make("span", "waiting");
       row.append(make("span", file.name), state);
       this.$("upload-list").append(row);
       this.queue = this.queue.then(() => this.send(file, row, state, false));
@@ -99,20 +99,20 @@ export class AdminPage {
 
   private async send(file: File, row: HTMLElement, state: HTMLElement, replace: boolean): Promise<void> {
     const { status, answer } = await new Promise<{ status: number; answer: { error?: string; title?: string } }>((done) => {
-      // fetch не показывает, сколько уже отправлено.
+      // fetch does not show how much has been sent.
       const request = new XMLHttpRequest(), finish = () => done({ status: request.status, answer: parse(request.responseText) });
-      request.upload.addEventListener("progress", ({ loaded, total }) => { state.textContent = loaded < total ? `${Math.round((loaded / total) * 100)}%` : "проверяю"; });
+      request.upload.addEventListener("progress", ({ loaded, total }) => { state.textContent = loaded < total ? `${Math.round((loaded / total) * 100)}%` : "checking"; });
       request.addEventListener("load", finish);
       request.addEventListener("error", finish);
       request.open("POST", `/api/songs${replace ? "?replace=1" : ""}`);
       request.setRequestHeader("Content-Type", "application/zip");
       request.send(file);
     });
-    state.textContent = status === 201 ? "в каталоге" : answer.error ?? "сервер не ответил, попробуйте ещё раз";
+    state.textContent = status === 201 ? "in the catalog" : status === 401 ? signedOut() : answer.error ?? "the server did not answer, try again";
     if (status === 201) await this.changed();
     if (status !== 409) return;
-    const button = make("button", "Заменить", "quiet");
-    button.addEventListener("click", () => { button.remove(); state.textContent = "ждёт очереди"; this.queue = this.queue.then(() => this.send(file, row, state, true)); });
+    const button = make("button", "Replace", "quiet");
+    button.addEventListener("click", () => { button.remove(); state.textContent = "waiting"; this.queue = this.queue.then(() => this.send(file, row, state, true)); });
     row.append(button);
   }
 }

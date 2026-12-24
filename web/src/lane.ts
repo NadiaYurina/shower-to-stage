@@ -4,19 +4,19 @@ import { frameAt, noteName, pitchBetween, pitchRange, type Song, type Voice, typ
 const PIXELS_PER_SECOND = 170;
 const PLAYHEAD = 0.3;
 const WORD_FONT = "600 19px 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
-/** Разрыв в пении короче этого не рвёт линию. */
+/** A gap in singing shorter than this does not break the line. */
 const BRIDGE_FRAMES = 3;
-/** Скачок больше этого за кадр - смена источника, а не пение: линию не соединяем. */
+/** A jump larger than this in one frame is a change of source, not singing: we do not connect the line. */
 const JUMP_SEMITONES = 5;
-/** Точки голоса дальше друг от друга не соединяем: между ними не пели. */
+/** Voice points further apart than this are not connected: nobody sang between them. */
 const MAX_GAP_SECONDS = 0.05;
 
-/** Цвет голоса; слово, которое поют вместе, - цвет обычного текста. */
+/** Voice color; a word sung together gets the color of regular text. */
 export const voiceColor = (voices: number[]) => css(voices.length === 1 ? ["--voice", "--voice2"][voices[0]!] ?? "--text" : "--text");
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** Подгоняет canvas под его размер на экране и возвращает контекст в CSS-пикселях. */
+/** Fits the canvas to its size on the screen and returns the context in CSS pixels. */
 function prepare(canvas: HTMLCanvasElement) {
   const ratio = devicePixelRatio || 1;
   const { clientWidth: width, clientHeight: height } = canvas;
@@ -30,7 +30,7 @@ function prepare(canvas: HTMLCanvasElement) {
   return { ctx, width, height };
 }
 
-/** Рисует уверенную или неуверенную часть линии между кадрами from..to; в паузах линия рвётся. */
+/** Draws the confident or the uncertain part of the line between frames from..to; the line breaks at pauses. */
 function strokePitch(ctx: CanvasRenderingContext2D, song: Song, voice: Voice, sure: 0 | 1, from: number, to: number, x: (t: number) => number, y: (m: number) => number) {
   ctx.beginPath();
   let gap = Infinity, previous = 0;
@@ -45,14 +45,14 @@ function strokePitch(ctx: CanvasRenderingContext2D, song: Song, voice: Voice, su
   ctx.stroke();
 }
 
-/** Что показать про голос человека: спетое, живую точку и подсказку, куда двигаться. */
+/** What to show about the person's voice: what was sung, the live point and a hint where to move. */
 export interface Singer {
-  /** За какой голос поёт. */
+  /** Which voice's part they sing. */
   voice: number;
   line: (Judged | null)[];
-  /** Высота прямо сейчас; null - молчит. */
+  /** Pitch right now; null - silent. */
   midi: number | null;
-  /** Отличие от певца прямо сейчас, полутоны; null - сравнивать не с чем. */
+  /** Difference from the singer right now, semitones; null - nothing to compare with. */
   off: number | null;
 }
 
@@ -67,7 +67,7 @@ export class Lane {
     this.range = pitchRange(song);
     let last = (this.range[0] + this.range[1]) / 2;
     this.words = song.lines.flatMap((line) => line.words).map((word) => {
-      // Подпись стоит у начала слова, поэтому и высота - его первого слога.
+      // The label stands at the start of the word, so the pitch is that of its first syllable too.
       const heights = word.voices.map((n) => {
         const voice = song.voices[n]!;
         return pitchBetween(song, voice, word.start, Math.min(word.end, word.start + 0.3)) ?? pitchBetween(song, voice, word.start, word.end);
@@ -77,7 +77,7 @@ export class Lane {
     });
   }
 
-  /** Сколько секунд песни видно слева и справа от курсора. */
+  /** How many seconds of the song are visible to the left and right of the cursor. */
   visible(now: number): [number, number] {
     const width = this.canvas.clientWidth;
     return [now - (width * PLAYHEAD) / PIXELS_PER_SECOND, now + (width * (1 - PLAYHEAD)) / PIXELS_PER_SECOND];
@@ -110,7 +110,7 @@ export class Lane {
     ctx.lineJoin = ctx.lineCap = "round";
     song.voices.forEach((voice, n) => {
       const color = voiceColor([n]);
-      // Партия второго певца отступает на задний план, когда поют за первого.
+      // The second singer's part recedes into the background when singing the first one's.
       const weight = singer && singer.voice !== n ? 0.35 : 1;
       ctx.fillStyle = color;
       for (const note of voice.notes) {
@@ -138,7 +138,7 @@ export class Lane {
       if (word.end < from - 1 || word.start > to) continue;
       const left = x(word.start);
       let wordY = y(word.midi) - noteHeight / 2 - 16;
-      // Соседние слова на одной высоте не должны наезжать друг на друга.
+      // Neighboring words at the same pitch must not overlap.
       if (left < previous.right + 5 && Math.abs(wordY - previous.y) < 22) wordY = previous.y - 22;
       wordY = Math.max(12, wordY);
       ctx.fillStyle = word.end < now ? colors.past : word.start <= now || song.voices.length > 1 ? voiceColor(word.voices) : colors.text;
@@ -187,12 +187,12 @@ export class Lane {
     if (singer.off === null || isHit(singer.off)) return;
     ctx.font = "700 17px 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(singer.off < 0 ? "▲ выше" : "▼ ниже", head - 20, y(singer.midi));
+    ctx.fillText(singer.off < 0 ? "▲ higher" : "▼ lower", head - 20, y(singer.midi));
     ctx.textAlign = "left";
   }
 }
 
-/** Вся песня одной полосой: по ней видно припевы и удобно перематывать. */
+/** The whole song as one strip: it shows the choruses and is handy for seeking. */
 export function drawOverview(canvas: HTMLCanvasElement, song: Song, now: number): void {
   const { ctx, width, height } = prepare(canvas);
   const [low, high] = pitchRange(song);

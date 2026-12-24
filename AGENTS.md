@@ -1,10 +1,10 @@
-# Для агентов
+# For agents
 
-- Прочитай `README.md` и `docs/development.md`. Комментарии, тексты интерфейса и документы - на русском, коротко.
-- `web/` - страница без фреймворка. Модули для проверок в Node импортируют друг друга с `.ts`, без parameter properties.
-- `server/` - только встроенные модули Node 24. Права проверяет `api()` в `server.mjs`, страница лишь прячет кнопки. Шаги базы в `db.mjs` только дописывать в конец.
-- `analyzer/` - Python через `uv`, перед запуском `source analyzer/env.sh`.
-- Менять формат песни сразу в трёх местах: `docs/song-format.md`.
-- После правок: `node --test server/tests/*.test.mjs`, `cd web && npm run build`, `node tests/site.mjs webkit`.
-- Не добавлять в git `data/`, песни, тексты песен, ключи. Не печатать `SONG_TOKEN` и `SETUP_CODE`.
-- Добавить песню: `.claude/skills/add-song/SKILL.md`.
+- Read `README.md` and `docs/development.md`. Everything in the repository is in English and concise.
+- `web/` is a page without a framework. Modules used by Node tests import each other with `.ts` and avoid parameter properties.
+- `server/` uses only built-in Node 24 modules. `api()` in `server.mjs` decides permissions; the page only hides buttons. Add database steps in `db.mjs` only at the end.
+- `analyzer/` is Python run through `uv`; run `source analyzer/env.sh` first.
+- The song format is changed in three places at once: `docs/song-format.md`.
+- After changes: `node --test server/tests/*.test.mjs`, `cd web && npm run build`, `node tests/site.mjs webkit`.
+- Never add `data/`, songs, lyrics or keys to git. Never print `SONG_TOKEN` or `SETUP_CODE`.
+- To add a song: `.claude/skills/add-song/SKILL.md`.

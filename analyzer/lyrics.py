@@ -1,6 +1,6 @@
-"""Настоящий текст песни: находит его в открытой базе LRCLIB и расставляет слова по голосу.
+"""Real song lyrics: finds them in the open LRCLIB database and aligns the words to the voice.
 
-Свой текст важнее найденного: положите рядом с песней lyrics.lrc (строки со временем) или lyrics.txt.
+Your own lyrics take priority over found ones: put lyrics.lrc (timed lines) or lyrics.txt next to the song.
 """
 
 from __future__ import annotations
@@ -17,20 +17,20 @@ from pathlib import Path
 import numpy as np
 
 API = "https://lrclib.net/api/search"
-# Модель учили на 1130 языках, буквы у неё латинские. Веса CC BY-NC: только для личного использования.
+# The model was trained on 1130 languages and uses Latin letters. Weights are CC BY-NC: personal use only.
 ALIGN_MODEL = "MahmoudAshraf/mms-300m-1130-forced-aligner"
 RATE, HOP = 16000, 320
 CHUNK_SECONDS, CONTEXT_SECONDS = 30, 2
-# Такая доля слов обязана совпасть и в найденном тексте, и в услышанном: иначе это другая песня или обрывок.
+# This share of words must match in both the found and the heard text: otherwise it is another song or a fragment.
 MIN_LIKENESS = 0.5
-# Услышанную строку, которой нет в тексте, оставляем, если в ней столько слов и под ней правда поют.
+# A heard line missing from the lyrics is kept if it has this many words and there is real singing under it.
 EXTRA_WORDS, EXTRA_VOICED = 4, 0.7
-# Пометки перед двоеточием, которые не поют; имена певцов добавляются к ним.
+# Labels before a colon that are not sung; singer names are added to them.
 LABELS = {"припев", "куплет", "бридж", "вместе", "все", "оба", "он", "она", "verse", "chorus", "bridge", "intro", "outro", "both", "all", "coro", "verso", "estribillo"}
-# Строки LRC разъезжаются с нашей записью сильнее - значит, это другая версия, и её время не годится.
+# If LRC lines drift from our recording more than this, it is another version and its timing is no use.
 MAX_SPREAD_SECONDS = 1.5
-# На столько слово может отойти от ожидаемого места, и с какого отхода это уже подозрительно:
-# в припеве из одинаковых слов по буквам не понять, который это повтор.
+# How far a word may move from its expected place, and from what distance that becomes suspicious:
+# in a chorus of identical words the letters do not tell which repeat it is.
 REACH_SECONDS, DOUBT_SECONDS = 4.0, 1.0
 LONG_WORD_SECONDS = 2.5
 
@@ -39,22 +39,22 @@ STAMP = re.compile(r"\[(\d+):(\d+(?:[.:]\d+)?)\]")
 
 
 def plain(word: str) -> str:
-    """Слово для сравнения: без регистра, знаков и разницы между «е» и «ё»."""
+    """Word for comparison: without case, punctuation or the difference between "е" and "ё"."""
     return "".join(c for c in unicodedata.normalize("NFKD", word.lower().replace("ё", "е").replace("й", "и")) if c.isalnum())
 
 
 def spell(word: str) -> str:
-    """Слово буквами модели: a-z и апостроф."""
+    """Word in the model's letters: a-z and the apostrophe."""
     latin = "".join(CYRILLIC.get(c, c) for c in unicodedata.normalize("NFC", word.lower()))
     return "".join(c for c in unicodedata.normalize("NFKD", latin) if "a" <= c <= "z" or c == "'")
 
 
 def parse(text: str, artist: str = "") -> list[dict]:
-    """LRC или простой текст → строки {start, words}; start - None, если времени нет."""
+    """LRC or plain text → lines {start, words}; start is None if there is no time."""
     lines, labels = [], LABELS | {plain(w) for w in artist.split()}
     for raw in text.splitlines():
         stamps = [int(m) * 60 + float(s.replace(":", ".")) for m, s in STAMP.findall(raw)]
-        # [Припев] и «Иванов:» в начале строки - пометки, их не поют.
+        # [Chorus] and "Smith:" at the start of a line are labels, they are not sung.
         body = re.sub(r"\[[^\]]*\]|<[\d:.]+>", " ", raw)
         label, colon, sung = body.partition(":")
         if colon and label.split() and all(plain(w) in labels or w.isdigit() for w in label.split()):
@@ -66,27 +66,27 @@ def parse(text: str, artist: str = "") -> list[dict]:
 
 
 def compare(lines: list[dict], heard: list[dict]) -> tuple[float, list[tuple[int, float]]]:
-    """Похожесть на распознанное и опоры: номер слова текста → время, когда оно прозвучало."""
+    """Likeness to the recognised text, and anchors: lyrics word number → time when it was heard."""
     ours = [plain(w) for line in lines for w in line["words"]]
     theirs = [plain(w["text"]) for w in heard]
     if not ours or not theirs:
         return 0.0, []
     blocks = SequenceMatcher(None, ours, theirs, autojunk=False).get_matching_blocks()
     matched = sum(b.size for b in blocks)
-    # Берём худшую из двух долей: у обрывка совпадёт весь текст, но услышано гораздо больше.
+    # Take the worse of the two shares: a fragment matches in full, but much more was heard.
     likeness = matched / max(len(ours), len(theirs))
-    # Одиночное совпавшее «и» может оказаться где угодно, опора - только два слова подряд.
+    # A single matching "and" can be anywhere; only two words in a row make an anchor.
     anchors = [(b.a + i, heard[b.b + i]["start"]) for b in blocks if b.size >= 2 for i in range(b.size)]
     return likeness, anchors
 
 
 def firsts(lines: list[dict]) -> list[int]:
-    """Номер первого слова каждой строки."""
+    """Number of the first word of each line."""
     return [0, *np.cumsum([len(line["words"]) for line in lines])[:-1].tolist()]
 
 
 def offset(lines: list[dict], anchors: list[tuple[int, float]]) -> tuple[float, float] | None:
-    """Сдвиг времени LRC относительно нашей записи и разброс вокруг него."""
+    """Time shift of the LRC relative to our recording, and the spread around it."""
     at = dict(anchors)
     gaps = [at[n] - line["start"] for n, line in zip(firsts(lines), lines) if line["start"] is not None and n in at]
     if len(gaps) < 3:
@@ -96,7 +96,7 @@ def offset(lines: list[dict], anchors: list[tuple[int, float]]) -> tuple[float, 
 
 
 def search(artist: str, title: str) -> list[dict]:
-    """Кандидаты из LRCLIB; пустой список, если базы нет или песня не нашлась."""
+    """Candidates from LRCLIB; an empty list if the database is unavailable or the song is not found."""
     found = {}
     names = [artist, re.split(r"\s+(?:и|&|feat\.?)\s+|,", artist)[0]]
     for query in dict.fromkeys(f"{name} {title}".strip() for name in names):
@@ -105,12 +105,12 @@ def search(artist: str, title: str) -> list[dict]:
             with urllib.request.urlopen(request, timeout=25) as response:
                 found |= {item["id"]: item for item in json.load(response)}
         except (urllib.error.URLError, TimeoutError, ValueError) as error:
-            print(f"LRCLIB не ответил: {error}", flush=True)
+            print(f"LRCLIB did not respond: {error}", flush=True)
     return list(found.values())
 
 
 def choose(candidates: list[dict], heard: list[dict], artist: str = "") -> dict | None:
-    """Самый похожий текст; из одинаково похожих - тот, чьё время строк лучше ложится на запись."""
+    """The most similar lyrics; among equally similar ones, those whose line times fit the recording better."""
     best = None
     for item in candidates:
         for text in (item.get("syncedLyrics"), item.get("plainLyrics")):
@@ -127,7 +127,7 @@ def choose(candidates: list[dict], heard: list[dict], artist: str = "") -> dict 
 
 
 def find(song_dir: Path, artist: str, title: str, heard: list[dict], force: bool = False) -> dict | None:
-    """Текст песни: свой файл или самый похожий из LRCLIB. Хранится ответ базы, а выбор каждый раз делается заново."""
+    """Song lyrics: your own file or the most similar from LRCLIB. The database response is stored; the choice is made anew each time."""
     for name in ("lyrics.lrc", "lyrics.txt"):
         if (song_dir / name).exists():
             lines = parse((song_dir / name).read_text(), artist)
@@ -138,7 +138,7 @@ def find(song_dir: Path, artist: str, title: str, heard: list[dict], force: bool
     saved = json.loads(cache.read_text()) if cache.exists() and not force else None
     if isinstance(saved, list) and (best := choose(saved, heard, artist)):
         return best
-    # Кавер под другим именем тоже годится: чужую песню отсеет сравнение с услышанным.
+    # A cover under another name is fine too: comparison with what was heard filters out a different song.
     for name in dict.fromkeys([artist, ""]):
         found = search(name, title)
         if best := choose(found, heard, artist):
@@ -148,7 +148,7 @@ def find(song_dir: Path, artist: str, title: str, heard: list[dict], force: bool
 
 
 def expected(lines: list[dict], heard: list[dict], shift) -> np.ndarray:
-    """Примерное время каждого слова: по опорам из распознанного и по времени строк."""
+    """Approximate time of each word: from anchors in the recognised text and from line times."""
     _, anchors = compare(lines, heard)
     points = dict(anchors)
     if shift:
@@ -156,15 +156,15 @@ def expected(lines: list[dict], heard: list[dict], shift) -> np.ndarray:
             if line["start"] is None:
                 continue
             known = line["start"] + shift[0]
-            # Опора далеко от своей строки - совпал другой повтор припева.
+            # An anchor far from its line means another repeat of the chorus matched.
             for i in range(n, n + len(line["words"])):
                 if i in points and not -1.5 <= points[i] - known <= 12:
                     del points[i]
             points.setdefault(n, known)
-    # Время обязано расти: оставляем самую длинную возрастающую цепочку.
+    # Time must increase: keep the longest increasing chain.
     chain = rising(sorted(points.items()))
     if len(chain) < 2:
-        raise ValueError("текст не похож на услышанное")
+        raise ValueError("the lyrics do not match what was heard")
     total = sum(len(line["words"]) for line in lines)
     return np.interp(np.arange(total), [n for n, _ in chain], [t for _, t in chain])
 
@@ -183,7 +183,7 @@ def rising(points: list[tuple[int, float]]) -> list[tuple[int, float]]:
 
 
 def letters(vocals: Path) -> tuple[np.ndarray, dict[str, int]]:
-    """Вероятности букв на каждые 20 мс голоса."""
+    """Letter probabilities for every 20 ms of voice."""
     import librosa
     import torch
     from transformers import AutoModelForCTC, AutoTokenizer
@@ -206,27 +206,27 @@ def letters(vocals: Path) -> tuple[np.ndarray, dict[str, int]]:
 
 
 def align(chances: np.ndarray, vocab: dict[str, int], words: list[str], around: np.ndarray, blank: int = 0) -> list[tuple[float, float]]:
-    """Самый вероятный путь по буквам известного текста (CTC): начало и конец каждого слова."""
+    """The most likely path through the letters of the known lyrics (CTC): start and end of each word."""
     tokens, owner, near = [], [], []
     for n, word in enumerate(words):
         spelled = [vocab[c] for c in spell(word) if c in vocab]
-        # Буквы слова ждём от его начала до следующего слова, но не дольше LONG_WORD_SECONDS.
+        # Letters of a word are expected from its start to the next word, but no longer than LONG_WORD_SECONDS.
         room = min(LONG_WORD_SECONDS, around[n + 1] - around[n]) if n + 1 < len(words) else 0.0
         tokens += spelled
         owner += [n] * len(spelled)
         near += [around[n] + room * i / len(spelled) for i in range(len(spelled))]
     if not tokens:
-        raise ValueError("в тексте нет слов")
+        raise ValueError("the lyrics have no words")
     frames, step = len(chances), HOP / RATE
     owner_array = np.array(owner)
-    # Состояния: пауза, буква, пауза, буква, ... пауза.
+    # States: pause, letter, pause, letter, ... pause.
     count = 2 * len(tokens) + 1
     label = np.full(count, blank)
     label[1::2] = tokens
     near = np.array(near)
     low, high = np.empty(count), np.empty(count)
     low[1::2], high[1::2] = near - REACH_SECONDS, near + REACH_SECONDS
-    # Пауза может тянуться от предыдущей буквы до следующей.
+    # A pause can last from the previous letter to the next one.
     low[0::2], high[0::2] = np.r_[-np.inf, low[1::2]], np.r_[high[1::2], np.inf]
     same = np.zeros(count, dtype=bool)
     same[3::2] = label[3::2] == label[1:-2:2]
@@ -237,7 +237,7 @@ def align(chances: np.ndarray, vocab: dict[str, int], words: list[str], around: 
     for t in range(frames):
         one = np.r_[-np.inf, score[:-1]]
         two = np.r_[-np.inf, -np.inf, score[:-2]]
-        # Через паузу прыгает только буква, и только на другую букву.
+        # Only a letter can jump over a pause, and only to a different letter.
         two[0::2] = -np.inf
         two[same] = -np.inf
         if t == 0:
@@ -249,7 +249,7 @@ def align(chances: np.ndarray, vocab: dict[str, int], words: list[str], around: 
         score[(t * step < low) | (t * step > high)] = -np.inf
     state = count - 1 if score[-1] >= score[-2] else count - 2
     if not np.isfinite(score[state]):
-        raise ValueError("текст не ложится на голос")
+        raise ValueError("the lyrics do not fit the voice")
     path = np.empty(frames, dtype=int)
     for t in range(frames - 1, -1, -1):
         path[t] = state
@@ -261,17 +261,17 @@ def align(chances: np.ndarray, vocab: dict[str, int], words: list[str], around: 
         if len(hits):
             result.append((float(hits[0] * step), float((hits[-1] + 1) * step)))
         else:
-            # Число или знак без букв: место возьмём у соседей.
+            # A number or symbol without letters: take the place from its neighbours.
             result.append((float(around[n]), float(around[n]) + 0.05))
     return result
 
 
 def place(found: dict, heard_lines: list[dict], vocals: Path, times: np.ndarray, voiced: np.ndarray) -> list[dict]:
-    """Строки с временем каждого слова в том же виде, что даёт распознавание."""
+    """Lines with the time of each word, in the same form that recognition gives."""
     lines, heard = found["lines"], [w for line in heard_lines for w in line["words"]]
     words, around = [w for line in lines for w in line["words"]], expected(lines, heard, found["shift"])
     if not any(c.isalpha() for word in words for c in word):
-        raise ValueError("в тексте нет слов")
+        raise ValueError("the lyrics have no words")
     spans = align(*letters(vocals), words, around)
     rest = iter(zip(words, spans))
     placed = [
@@ -282,7 +282,7 @@ def place(found: dict, heard_lines: list[dict], vocals: Path, times: np.ndarray,
 
 
 def extra(heard_lines: list[dict], spans: list[tuple[float, float]], times: np.ndarray, voiced: np.ndarray) -> list[dict]:
-    """Услышанные строки, которых в тексте нет: в базе часто пропускают повторы припева и концовку."""
+    """Heard lines that are not in the lyrics: the database often omits repeated choruses and the ending."""
     result = []
     for line in heard_lines:
         start, end = line["words"][0]["start"], line["words"][-1]["end"]

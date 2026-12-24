@@ -1,27 +1,27 @@
 import FFT from "fft.js";
 
-/** Окно сравнения не короче этого, новое каждые полокна: иначе опережение путается с задержкой. */
+/** The comparison window is no shorter than this, with a new one every half window: otherwise a lead is confused with a delay. */
 const WINDOW_SECONDS = 0.65;
-/** Быстрее 5 мс звук из динамиков в программу не возвращается, там бывает только ложный пик.
-    Дольше половины окна мерить нельзя: там сидят отрицательные сдвиги. */
+/** Sound from the speakers does not return to the program faster than 5 ms, only a false peak can be there.
+    Longer than half a window cannot be measured: negative delays sit there. */
 const MIN_DELAY_SECONDS = 0.005, MAX_DELAY_SECONDS = 0.3;
-/** Доля прошлого в накопленном сравнении: помним около двух секунд музыки, чтобы заметить смену устройства. */
+/** Share of the past in the accumulated comparison: we remember about two seconds of music, to notice a device change. */
 const KEEP = 0.8;
-/** Частота участвует, если музыка на ней не тише самой громкой больше чем на 50 дБ. */
+/** A frequency counts if the music at it is no more than 50 dB quieter than at the loudest one. */
 const AUDIBLE = 1e-5;
-/** Тише этого музыка не играет. */
+/** Quieter than this, the music is not playing. */
 const MUSIC_POWER = 1e-8;
-/** Настоящий путь даёт один пик высотой 0,3-0,75, намного выше любого другого. Без музыки в микрофоне
-    самый высокий пик не больше 0,04 и почти равен второму (замеры в tests/echo.mjs и tests/mic.mjs). */
+/** A real path gives one peak 0.3-0.75 high, far above any other. Without music in the microphone
+    the highest peak is at most 0.04 and almost equal to the second (measured in tests/echo.mjs and tests/mic.mjs). */
 const MIN_HEIGHT = 0.08, OVER_SECOND = 2.5;
-/** Второй пик ищем дальше этого от первого: рядом лежит сам первый. */
+/** We look for the second peak further than this from the first: closer in lies the first one itself. */
 const PEAK_SECONDS = 0.002;
-/** Столько окон музыки подряд без подтверждения помним прежний сдвиг: в тихих местах мерить нечего. */
+/** For this many music windows in a row without confirmation we keep the previous delay: quiet places give nothing to measure. */
 const TRUST_WINDOWS = 5;
-/** После стольких окон музыки уже можно судить, есть ли она в микрофоне. */
+/** After this many music windows we can judge whether the music is in the microphone. */
 const FIRST_WINDOWS = 4;
 
-/** Измеряет, через сколько секунд музыка из динамиков возвращается в микрофон (взаимная корреляция GCC-PHAT). */
+/** Measures how many seconds it takes the music from the speakers to return to the microphone (GCC-PHAT cross-correlation). */
 export class DelayMeter {
   private readonly fft: FFT;
   private readonly mic: Float64Array;
@@ -29,17 +29,17 @@ export class DelayMeter {
   private filled = 0;
   private readonly micSpectrum: Float64Array;
   private readonly musicSpectrum: Float64Array;
-  /** Накопленное сравнение по частотам. */
+  /** Accumulated comparison by frequency. */
   private readonly cross: Float64Array;
   private readonly sampleRate: number;
   private readonly size: number;
   private readonly hop: number;
-  /** Последнее измерение, секунды; null - музыки в микрофоне не слышно. */
+  /** The latest measurement, seconds; null - no music heard in the microphone. */
   delay: number | null = null;
-  /** Последнее окно без проверок, для журнала: где пик, какой он высоты и во сколько раз выше второго. */
+  /** The latest window without checks, for the log: where the peak is, how high it is and how many times higher than the second. */
   latest = { at: 0, height: 0, over: 0 };
   private windows = 0;
-  /** Сколько частот накоплено в cross, с тем же забыванием. */
+  /** How many frequencies are accumulated in cross, with the same forgetting. */
   private weight = 0;
   private unconfirmed = 0;
   private readonly even: Float64Array;
@@ -57,7 +57,7 @@ export class DelayMeter {
     this.even = new Float64Array(this.size * 2);
   }
 
-  /** Слышно ли музыку в микрофоне; null - ещё рано судить. */
+  /** Whether the music is heard in the microphone; null - too early to judge. */
   get leaks(): boolean | null {
     return this.delay !== null ? true : this.windows < FIRST_WINDOWS ? null : false;
   }
@@ -86,9 +86,9 @@ export class DelayMeter {
       const a = 2 * k, b = a + 1;
       cross[a]! *= KEEP;
       cross[b]! *= KEEP;
-      // Частоты, где музыка молчит, дают только шум.
+      // Frequencies where the music is silent give only noise.
       if (x[a]! ** 2 + x[b]! ** 2 > floor) {
-        // От каждого окна берём только фазу: громкое прошлое не должно перевешивать тихое настоящее.
+        // We take only the phase from each window: a loud past must not outweigh a quiet present.
         const re = m[a]! * x[a]! + m[b]! * x[b]!, im = m[b]! * x[a]! - m[a]! * x[b]!, size = Math.hypot(re, im) + 1e-12;
         cross[a]! += re / size;
         cross[b]! += im / size;
@@ -100,7 +100,7 @@ export class DelayMeter {
     this.fft.completeSpectrum(even);
     this.fft.inverseTransform(m, even);
     const first = Math.round(MIN_DELAY_SECONDS * this.sampleRate), last = Math.min(this.hop, Math.round(MAX_DELAY_SECONDS * this.sampleRate));
-    // 1 - микрофон точно повторяет музыку на всех её частотах.
+    // 1 - the microphone repeats the music exactly at all of its frequencies.
     const scale = this.size / (2 * this.weight + 1e-9), height = (i: number) => scale * Math.abs(m[2 * i]!);
     let peak = first, second = 0;
     for (let i = first; i < last; i++) if (height(i) > height(peak)) peak = i;

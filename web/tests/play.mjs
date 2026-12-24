@@ -1,11 +1,11 @@
-// Проверка кнопки «Играть» в движке Safari. Нужен запущенный npm run dev -- --port 5178.
+// Checks the “Play” button in Safari's engine. Needs npm run dev -- --port 5178 running.
 import { webkit } from "playwright";
 import { DUET, openSong } from "./open-song.mjs";
 
 const browser = await webkit.launch();
 const page = await browser.newPage({ viewport: { width: 1400, height: 700 } });
-page.on("pageerror", (e) => console.log("ОШИБКА СТРАНИЦЫ:", e.message));
-page.on("console", (m) => console.log("консоль:", m.text()));
+page.on("pageerror", (e) => console.log("PAGE ERROR:", e.message));
+page.on("console", (m) => console.log("console:", m.text()));
 await page.addInitScript(() => {
   const Real = window.AudioContext;
   window.AudioContext = class extends Real { constructor(...a) { super(...a); window.testCtx = this; } };
@@ -27,11 +27,11 @@ for (const slug of ["code-monkey", DUET]) {
         out: o && [o.contextTime, o.performanceTime].map((x) => x?.toFixed?.(2)), perf: +performance.now().toFixed(0), base: c.baseLatency, output: c.outputLatency };
     }));
   }
-  console.log(slug, `загрузка ${loaded} мс`);
+  console.log(slug, `loaded in ${loaded} ms`);
   for (const s of seen) console.log("  ", JSON.stringify(s));
   if (seen.at(-1).clock === "0:00") failed = true;
   await page.click("#play", { delay: 100 });
 }
 await browser.close();
-console.log(failed ? "НЕ РАБОТАЕТ" : "ИГРАЕТ");
+console.log(failed ? "FAIL" : "OK");
 process.exit(failed ? 1 : 0);

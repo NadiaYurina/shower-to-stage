@@ -7,10 +7,10 @@ const API = process.env.API;
 const SONGS = resolve(import.meta.dirname, "../data/songs");
 const TYPES: Record<string, string> = { ".json": "application/json", ".flac": "audio/flac" };
 
-/** Только для разработки: песни прямо из data/songs и один ненастоящий админ, чтобы не поднимать сервер.
-    С переменной API=http://localhost:3000 всё это берётся с настоящего сервера. */
+/** Development only: songs straight from data/songs and one fake admin, so no server is needed.
+    With API=http://localhost:3000 all of this comes from the real server. */
 function local(): Plugin {
-  const user = { id: 1, name: "Разработчик", role: "admin", voices: [] as object[] };
+  const user = { id: 1, name: "Developer", role: "admin", voices: [] as object[] };
   return {
     name: "local",
     configureServer(server) {
@@ -25,7 +25,7 @@ function local(): Plugin {
             : route === "GET /users" ? [user] : route === "GET /invite" ? { invite: "primer" } : null;
           res.statusCode = answer ? 200 : 501;
           res.setHeader("Content-Type", "application/json");
-          res.end(JSON.stringify(answer ?? { error: "Это умеет только настоящий сервер: docs/development.md" }));
+          res.end(JSON.stringify(answer ?? { error: "Only the real server can do this: docs/development.md" }));
         });
       });
       server.middlewares.use("/songs", (req, res) => {
@@ -43,7 +43,7 @@ function local(): Plugin {
   };
 }
 
-/** Пишет в вывод сервера, что происходит со звуком на странице: в чужой браузер иначе не заглянуть. */
+/** Logs what happens to the sound on the page to the server output: there is no other way to look into someone else's browser. */
 function log(): Plugin {
   return {
     name: "log",
@@ -51,12 +51,12 @@ function log(): Plugin {
       server.middlewares.use("/log", (req, res) => {
         let body = "";
         req.on("data", (chunk) => { if (body.length < 4000) body += chunk; });
-        req.on("end", () => { console.log("[звук]", body); res.end(); });
+        req.on("end", () => { console.log("[audio]", body); res.end(); });
       });
     },
   };
 }
 
-// Правка кода не должна перезагружать страницу, на которой кто-то поёт: новая версия берётся по ⌘R.
+// A code edit must not reload a page where someone is singing: ⌘R picks up the new version.
 export default defineConfig({ plugins: [...(API ? [] : [local()]), log()],
   server: { hmr: false, proxy: API ? { "/api": API, "/songs": API } : {} }, cacheDir: process.env.VITE_CACHE });

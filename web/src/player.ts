@@ -1,12 +1,12 @@
 import { KeyError, KeyShift, SETTLE_SECONDS } from "./key";
 import { log } from "./log";
 
-const NO_SOUND = "Браузер не включил звук. Проверьте, что для этой страницы разрешён звук, и обновите её.";
+const NO_SOUND = "The browser did not start the sound. Check that sound is allowed for this page and reload it.";
 
-/** Сколько раз пробуем вернуть прерванный звук. */
+/** How many times we try to bring interrupted sound back. */
 const RECOVERIES = 3;
 
-/** Ждёт обещание не дольше ms, потом бросает понятную ошибку. */
+/** Waits for a promise for at most ms, then throws a clear error. */
 async function within<T>(ms: number, promise: Promise<T>, text: string): Promise<T> {
   let timer = 0;
   try {
@@ -19,11 +19,11 @@ async function within<T>(ms: number, promise: Promise<T>, text: string): Promise
   }
 }
 
-/** Голос и музыка играют с одних часов AudioContext, поэтому не расходятся между собой. */
+/** The voice and the music play on the same AudioContext clock, so they never drift apart. */
 export class Player {
-  /** Все окна разбора голоса подобраны под 48 кГц, даже если звуковая карта работает на 96. */
+  /** All voice analysis windows are tuned for 48 kHz, even if the sound card runs at 96. */
   readonly ctx = new AudioContext({ sampleRate: 48000 });
-  /** Всё, что страница играет, с учётом громкостей: это же вычитается из микрофона. */
+  /** Everything the page plays, with volumes applied: exactly this is subtracted from the microphone. */
   readonly output: GainNode;
   private readonly stereo: GainNode;
   private readonly mono: GainNode;
@@ -32,25 +32,25 @@ export class Player {
   private sources: AudioBufferSourceNode[] = [];
   private startedAt = 0;
   private offset = 0;
-  /** Растёт при каждом play/pause: по нему старт, ждавший resume(), узнаёт, что его отменили. */
+  /** Grows on every play/pause: a start that was waiting for resume() uses it to learn that it was cancelled. */
   private command = 0;
   private loading = 0;
-  /** Команда, для которой сейчас возвращаем звук; 0 - ни для какой. */
+  /** The command we are bringing the sound back for; 0 - none. */
   private recovering = 0;
   private shift: KeyShift | null = null;
-  /** На сколько полутонов сдвинута песня; меняется, пока она стоит, и действует со следующего запуска. */
+  /** How many semitones the song is shifted by; changes while it is stopped and applies from the next start. */
   key = 0;
-  /** Чего хочет пользователь; звук может появиться чуть позже. */
+  /** What the user wants; the sound may come a little later. */
   playing = false;
-  /** Песня пошла с места from в миг startedAt по часам AudioContext. */
+  /** The song started from position `from` at moment `startedAt` on the AudioContext clock. */
   onStart: (from: number, startedAt: number) => void = () => {};
-  /** Песня замолчала на месте at в миг stoppedAt по часам AudioContext. */
+  /** The song went silent at position `at` at moment `stoppedAt` on the AudioContext clock. */
   onStop: (at: number, stoppedAt: number) => void = () => {};
 
-  /** Сдвиг высоты сломался посреди песни. */
+  /** The pitch shift broke in the middle of a song. */
   onKeyBroken: () => void = () => {};
 
-  /** Звук прервал браузер или система, а не человек. */
+  /** The sound was interrupted by the browser or the system, not by the person. */
   onInterrupted: () => void = () => {};
 
   constructor() {
@@ -58,8 +58,8 @@ export class Player {
     this.output = this.ctx.createGain();
     this.stereo = this.ctx.createGain();
     this.output.connect(this.stereo).connect(this.ctx.destination);
-    // Стерео и моно готовы заранее, меняется только громкость: если сменить число каналов во время игры,
-    // Safari навсегда глушит узел, без ошибки.
+    // Stereo and mono are both ready in advance, only the volume changes: if the channel count changes during playback,
+    // Safari mutes the node forever, without an error.
     const downmix = this.ctx.createGain();
     downmix.channelCount = 1;
     downmix.channelCountMode = "explicit";
@@ -73,7 +73,7 @@ export class Player {
     });
   }
 
-  /** Возвращает false, если за время загрузки открыли другую песню. */
+  /** Returns false if another song was opened while this one was loading. */
   async load(vocals: string, music: string): Promise<boolean> {
     const id = ++this.loading;
     this.pause();
@@ -85,7 +85,7 @@ export class Player {
         if (!response.ok) throw new Error(`${url}: ${response.status}`);
         return this.ctx.decodeAudioData(await response.arrayBuffer());
       }),
-    ), "звук не загрузился за минуту, обновите страницу");
+    ), "the sound did not load within a minute, reload the page");
     if (id !== this.loading) return false;
     this.buffers = buffers;
     return true;
@@ -95,7 +95,7 @@ export class Player {
     return this.buffers[0]?.duration ?? 0;
   }
 
-  /** Часы вывода есть не везде и могут сломаться: тогда работает запасной расчёт в heard. */
+  /** The output clock is not available everywhere and can break: then the fallback calculation in heard is used. */
   private get stamp(): AudioTimestamp {
     try {
       return this.ctx.getOutputTimestamp?.() ?? {};
@@ -104,18 +104,18 @@ export class Player {
     }
   }
 
-  /** Момент AudioContext, который слышен прямо сейчас, а не только отправлен на вывод. */
+  /** The AudioContext moment that is audible right now, not just sent to the output. */
   private get heard(): number {
     const { contextTime, performanceTime } = this.stamp;
     if (contextTime && performanceTime) {
       const heard = contextTime + (performance.now() - performanceTime) / 1000;
-      // Сразу после запуска пара бывает устаревшей.
+      // Right after the start the pair can be stale.
       if (heard <= this.ctx.currentTime && this.ctx.currentTime - heard < 1) return heard;
     }
     return this.ctx.currentTime - (this.ctx.baseLatency || 0) - (this.ctx.outputLatency || 0);
   }
 
-  /** Миг, когда песня зазвучала или вот-вот зазвучит, по часам AudioContext; null - стоит или ещё готовится. */
+  /** The moment the song started or is about to start sounding, on the AudioContext clock; null - stopped or still preparing. */
   get since(): number | null {
     return this.sources.length ? this.startedAt : null;
   }
@@ -125,16 +125,16 @@ export class Player {
     return Math.min(this.duration, this.offset + Math.max(0, this.heard - this.startedAt));
   }
 
-  /** Сколько звук идёт от программы до наушников, секунды. */
+  /** How long the sound takes to get from the program to the headphones, seconds. */
   get outputDelay(): number {
     return Math.max(0, this.ctx.currentTime - this.heard);
   }
 
-  /** Safari и система прерывают звук сами (микрофон, звонок, сон). Часы при этом стоят, и песня может
-      продолжиться с того же места. Не вышло - честная пауза: следующий клик должен быть «Играть». */
+  /** Safari and the system interrupt the sound on their own (microphone, call, sleep). The clock stands still meanwhile,
+      and the song can continue from the same place. If that fails - an honest pause: the next click must be "Play". */
   private async recover(): Promise<void> {
     const id = this.command;
-    // Прерывания приходят пачкой: на одну команду человека хватает одного восстановления.
+    // Interruptions come in bursts: one recovery per user command is enough.
     if (this.recovering === id) return;
     this.recovering = id;
     for (let attempt = 0; attempt < RECOVERIES; attempt++) {
@@ -143,7 +143,7 @@ export class Player {
       } catch (error) {
         log("not recovered", () => ({ error: String(error), attempt }));
       }
-      // «running» ещё не значит, что звук пошёл: смотрим, идут ли часы.
+      // "running" does not yet mean that sound is flowing: check whether the clock is moving.
       const before = this.ctx.currentTime;
       await new Promise((resolve) => setTimeout(resolve, 300));
       if (id !== this.command) return;
@@ -159,14 +159,14 @@ export class Player {
     }
   }
 
-  /** Состояние звука для журнала. */
+  /** Sound state for the log. */
   snapshot(): object {
     const { state, currentTime, sampleRate, baseLatency, outputLatency } = this.ctx;
     const { contextTime, performanceTime } = this.stamp;
     return { state, currentTime, sampleRate, baseLatency, outputLatency, contextTime, performanceTime, playing: this.playing, sources: this.sources.length, buffers: this.buffers.length, offset: this.offset };
   }
 
-  /** В моно оба динамика играют одно и то же, и музыку можно точно вычесть из микрофона. */
+  /** In mono both speakers play the same thing, and the music can be subtracted from the microphone exactly. */
   setMono(mono: boolean): void {
     this.stereo.gain.setTargetAtTime(mono ? 0 : 1, this.ctx.currentTime, 0.01);
     this.mono.gain.setTargetAtTime(mono ? 1 : 0, this.ctx.currentTime, 0.01);
@@ -181,7 +181,7 @@ export class Player {
     this.playing = true;
     const id = ++this.command;
     try {
-      // Если звук недоступен, resume() может не завершиться никогда.
+      // If sound is unavailable, resume() may never settle.
       log("play", () => this.snapshot());
       await within(3000, this.ctx.resume(), NO_SOUND);
       log("resumed", () => this.snapshot());
@@ -189,7 +189,7 @@ export class Player {
       const shift = this.key ? await this.shifted(id) : null;
       if (id !== this.command) return;
       if (this.offset >= this.duration - 0.05) this.offset = 0;
-      // Через сдвиг высоты звук идёт дольше: источник запускаем раньше, чтобы часы песни показывали слышимое.
+      // Sound takes longer through the pitch shift: start the source earlier so that the song clock shows what is audible.
       const start = this.ctx.currentTime + 0.03 + (shift ? SETTLE_SECONDS : 0);
       this.startedAt = start + (shift?.latency ?? 0);
       for (const [i, buffer] of this.buffers.entries()) {
@@ -201,7 +201,7 @@ export class Player {
       }
       shift?.open(this.startedAt);
       this.onStart(this.offset, this.startedAt);
-      // resume() бывает успешным, а часы стоят: звука при этом нет.
+      // resume() can succeed while the clock stands still: there is no sound then.
       await new Promise((resolve) => setTimeout(resolve, 1000));
       log("second", () => ({ ...this.snapshot(), current: id === this.command }));
       if (id === this.command && this.ctx.currentTime <= this.startedAt) throw new Error(NO_SOUND);
@@ -213,15 +213,15 @@ export class Player {
     }
   }
 
-  /** Узлы сдвига готовятся при первой надобности; сломались - в следующий раз делаем новые. */
+  /** The shift nodes are prepared when first needed; if they broke, we make new ones next time. */
   private async shifted(id: number): Promise<KeyShift | null> {
     try {
       const shift = this.shift ?? await this.prepare();
       if (id !== this.command) return null;
       try {
-        await within(3000, shift.set(this.key), "модуль не отвечает");
+        await within(3000, shift.set(this.key), "the module is not responding");
       } catch (error) {
-        // Узлы общие: если их уже взяла следующая команда, она сама решит, исправны ли они.
+        // The nodes are shared: if the next command has already taken them, it decides itself whether they work.
         if (id === this.command) this.drop(shift);
         throw error;
       }
@@ -236,13 +236,13 @@ export class Player {
     const creating = KeyShift.create(this.ctx, this.gains);
     let made: KeyShift;
     try {
-      made = await within(10_000, creating, "модуль не загрузился");
+      made = await within(10_000, creating, "the module did not load");
     } catch (error) {
-      // Узлы могут появиться и после срока: тогда они уже никому не нужны.
+      // The nodes may also appear after the deadline: nobody needs them by then.
       creating.then((late) => late.dispose(), () => {});
       throw error;
     }
-    // Пока готовили, то же самое успела другая команда.
+    // While we were preparing, another command managed to do the same.
     if (this.shift) {
       made.dispose();
       return this.shift;
@@ -255,7 +255,7 @@ export class Player {
     return (this.shift = made);
   }
 
-  /** Убирает сломанные узлы; false - это были старые узлы, и на песню они уже не влияют. */
+  /** Removes broken nodes; false - these were old nodes and no longer affect the song. */
   private drop(shift: KeyShift): boolean {
     shift.dispose();
     if (this.shift !== shift) return false;
@@ -280,7 +280,7 @@ export class Player {
     }
   }
 
-  /** resume - играть ли с нового места. Одной командой: следующая пауза её точно отменит. */
+  /** resume - whether to play from the new position. Done as one command, so the next pause is sure to cancel it. */
   async seek(time: number, resume = this.playing): Promise<void> {
     this.pause();
     this.offset = Math.max(0, Math.min(this.duration, time));

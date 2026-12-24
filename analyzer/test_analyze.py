@@ -1,4 +1,4 @@
-"""Проверки на синтетике: uv run python -m unittest test_analyze"""
+"""Tests on synthetic data: uv run python -m unittest test_analyze"""
 
 import tempfile
 import unittest
@@ -54,19 +54,19 @@ class Parts(unittest.TestCase):
     def read(self, text):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "parts.txt").write_text(text)
-            return a.read_parts(Path(folder), ["Он", "Она"])
+            return a.read_parts(Path(folder), ["Him", "Her"])
 
     def test_times_and_names(self):
-        self.assertEqual(self.read("0:12-1:09 Он\n\n1:24.5-2:20 Она\n"), [(12.0, 69.0, 0), (84.5, 140.0, 1)])
+        self.assertEqual(self.read("0:12-1:09 Him\n\n1:24.5-2:20 Her\n"), [(12.0, 69.0, 0), (84.5, 140.0, 1)])
 
     def test_mistakes_are_not_ignored(self):
-        for text in ("0:12-1:09 Кто-то", "1:09-0:12 Он"):
+        for text in ("0:12-1:09 Someone", "1:09-0:12 Him"):
             with self.assertRaises(ValueError):
                 self.read(text)
 
     def test_no_file_means_together(self):
         with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(a.read_parts(Path(folder), ["Он", "Она"]), [])
+            self.assertEqual(a.read_parts(Path(folder), ["Him", "Her"]), [])
 
 
 class Lyrics(unittest.TestCase):
@@ -105,7 +105,7 @@ class Lyrics(unittest.TestCase):
         vocab, frames = {"<blank>": 0, "a": 1, "b": 2}, 100
         chances = np.full((frames, 3), np.log(0.01))
         spoken = np.zeros(frames, dtype=int)
-        # «ab» на 0,4 с, «bba» на 1,2 с: двойная буква разделена паузой.
+        # "ab" at 0.4 s, "bba" at 1.2 s: the double letter is separated by a pause.
         spoken[20:24], spoken[24:28], spoken[60:62], spoken[64:66], spoken[70:75] = 1, 2, 2, 2, 1
         chances[np.arange(frames), spoken] = np.log(0.98)
         spans = l.align(chances, vocab, ["ab", "bba"], np.array([0.5, 1.0]))

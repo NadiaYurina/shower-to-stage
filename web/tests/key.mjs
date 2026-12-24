@@ -1,10 +1,10 @@
-// Смена тональности: высота сдвинута ровно на столько, время не съехало, звук без провалов.
-// node tests/key.mjs [webkit|chromium]   (нужен npm run dev -- --port 5178)
+// Changing the key: the pitch moves by exactly that much, the timing does not drift, the sound has no gaps.
+// node tests/key.mjs [webkit|chromium]   (needs npm run dev -- --port 5178)
 import * as playwright from "playwright";
 import { catalogReady } from "./open-song.mjs";
 const engine = process.argv[2] ?? "webkit";
 const browser = await playwright[engine].launch({ args: engine === "chromium" ? ["--autoplay-policy=no-user-gesture-required"] : [] }), page = await browser.newPage();
-page.on("pageerror", (e) => console.log("ошибка страницы:", e.message));
+page.on("pageerror", (e) => console.log("page error:", e.message));
 await page.goto(process.env.PAGE ?? "http://localhost:5178/");
 await catalogReady(page);
 await page.evaluate(() => {
@@ -29,7 +29,7 @@ await page.evaluate(() => {
       player.pause();
       await new Promise((r) => setTimeout(r, 400));
       player.output.disconnect(tap); silent.stop();
-      // Через 10 мс после паузы из узла не должно выйти ничего.
+      // From 10 ms after the pause nothing must come out of the node.
       const after = blocks.filter((b) => b.firstFrame > (stopped + 0.01) * 48000).flatMap((b) => [...b.left]), tail = Math.max(0, ...after.map(Math.abs));
       const sound = new Float32Array(6 * 48000), first = Math.round(startedAt * 48000);
       for (const b of blocks) b.left.forEach((l, i) => { const v = (l + b.right[i]) / 2; const n = b.firstFrame + i - first; if (n >= 0 && n < sound.length) sound[n] = v; });
@@ -59,6 +59,6 @@ for (const run of runs.filter((r) => r.key)) {
   const shift = diffs.length > 50 ? median(diffs) : null, loud = Math.hypot(...run.level) / Math.hypot(...base.level);
   const ok = Math.abs(ms) <= 15 && best[0] > 0.9 && (run.channel === 1 || Math.abs(shift - run.key) < 0.15) && !run.gaps && run.tail < 1e-4 && loud > 0.7 && loud < 1.4;
   failed ||= !ok;
-  console.log(ok ? "ОК " : "НЕТ", run.channel ? "музыка" : "голос", run.key, `сдвиг времени ${ms} мс, похожесть громкости ${best[0].toFixed(3)}, высота ${shift?.toFixed(2)}, громкость x${loud.toFixed(2)}, разрывов ${run.gaps}, хвост после паузы ${run.tail.toFixed(4)}`);
+  console.log(ok ? "OK  " : "FAIL", run.channel ? "music" : "voice", run.key, `time shift ${ms} ms, loudness similarity ${best[0].toFixed(3)}, pitch ${shift?.toFixed(2)}, loudness x${loud.toFixed(2)}, gaps ${run.gaps}, tail after the pause ${run.tail.toFixed(4)}`);
 }
 process.exit(failed ? 1 : 0);

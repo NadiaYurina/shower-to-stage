@@ -1,13 +1,13 @@
-// Кнопки разбора действуют только на свою песню и не запускают звук в каталоге.
-// node tests/advice.mjs   (нужен npm run dev -- --port 5178)
+// The review buttons act only on their own song and do not start sound in the catalog.
+// node tests/advice.mjs   (needs npm run dev -- --port 5178)
 import { webkit } from "playwright";
 import { fakeMic } from "./fake-mic.mjs";
 import { DUET, catalogReady, openSong } from "./open-song.mjs";
 const browser = await webkit.launch(), page = await browser.newPage(), results = [];
-const check = (name, ok, details = "") => { results.push(ok); console.log(ok ? "ОК " : "НЕТ", name, details); };
-page.on("pageerror", (e) => check("ошибка страницы", false, e.message));
-// Разбор подставной: нужны обе кнопки, а как считаются советы, проверяет report.mjs.
-await page.route("**/src/report.ts*", (route) => route.fulfill({ contentType: "text/javascript", body: 'export const review = () => ({ score: 0.5, tips: ["совет"], key: 1, lines: [{ start: 40, text: "строка", score: 0.1 }] });' }));
+const check = (name, ok, details = "") => { results.push(ok); console.log(ok ? "OK  " : "FAIL", name, details); };
+page.on("pageerror", (e) => check("page error", false, e.message));
+// The review is a stub: both buttons are needed, and report.mjs checks how the advice is worked out.
+await page.route("**/src/report.ts*", (route) => route.fulfill({ contentType: "text/javascript", body: 'export const review = () => ({ score: 0.5, tips: ["advice"], key: 1, lines: [{ start: 40, text: "line", score: 0.1 }] });' }));
 await page.addInitScript(fakeMic, 180);
 await page.addInitScript(() => { window.starts = 0; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.starts++; return start.apply(this, a); }; });
 await page.goto(process.env.PAGE ?? "http://localhost:5178/");
@@ -18,37 +18,37 @@ await openSong(page, "code-monkey");
 await ready("Code Monkey");
 await page.click("#key-down", { delay: 50 });
 await page.click("#mic", { delay: 50 });
-await page.waitForFunction(() => mic.textContent === "Не петь");
+await page.waitForFunction(() => mic.textContent === "Stop singing");
 await page.click("#record", { delay: 50 });
 await page.waitForTimeout(2500);
 await page.click("#record", { delay: 50 });
 await page.waitForSelector(".review button");
-check("кнопка называет тональность", (await advice.textContent()) === "Поставить тональность +1", await advice.textContent());
+check("the button names the key", (await advice.textContent()) === "Set key +1", await advice.textContent());
 await page.click("#key-down", { delay: 50 });
 await advice.click();
 await advice.click();
-check("повторное нажатие ничего не добавляет", (await key()) === "+1", await key());
+check("a second click adds nothing", (await key()) === "+1", await key());
 await line.click();
-await page.waitForFunction(() => document.getElementById("clock").textContent >= "0:39" && play.textContent === "Пауза");
-check("трудная строка сразу играет", true, await page.textContent("#clock"));
-// Нажали строку и тут же ушли: запоздалый запуск не должен зазвучать в каталоге.
+await page.waitForFunction(() => document.getElementById("clock").textContent >= "0:39" && play.textContent === "Pause");
+check("a difficult line plays right away", true, await page.textContent("#clock"));
+// A line was clicked and the page left at once: the late start must not sound in the catalog.
 await line.click();
 await page.evaluate(() => { location.hash = ""; });
 await page.waitForTimeout(300);
 const before = await page.evaluate(() => starts);
 await page.waitForTimeout(1500);
-check("в каталоге ничего не запускается", (await page.evaluate(() => starts)) === before);
+check("nothing starts in the catalog", (await page.evaluate(() => starts)) === before);
 await openSong(page, DUET);
 await ready(await page.evaluate(async (slug) => (await (await fetch(`/songs/${slug}/song.json`)).json()).title, DUET));
-check("кнопки чужой записи выключены", (await advice.isDisabled()) && (await line.isDisabled()) && (await key()) === "0");
+check("the buttons of another song's recording are disabled", (await advice.isDisabled()) && (await line.isDisabled()) && (await key()) === "0");
 await page.click(".listen", { delay: 50 });
 await page.waitForTimeout(400);
 const heard = await page.locator("#takes audio").evaluate((a) => !a.paused);
 await page.click("#play", { delay: 50 });
 await page.waitForTimeout(400);
-check("чужую запись можно слушать, песня её останавливает", heard && (await page.locator("#takes audio").evaluate((a) => a.paused)) && (await page.textContent("#play")) === "Пауза");
+check("another song's recording can be played, and the song stops it", heard && (await page.locator("#takes audio").evaluate((a) => a.paused)) && (await page.textContent("#play")) === "Pause");
 await openSong(page, "code-monkey");
 await ready("Code Monkey");
-check("у своей песни кнопки снова работают", !(await advice.isDisabled()));
+check("the buttons work again on their own song", !(await advice.isDisabled()));
 await browser.close();
 process.exit(results.every(Boolean) ? 0 : 1);

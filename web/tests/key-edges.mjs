@@ -1,5 +1,5 @@
-// Края смены тональности: опоздавший ответ старой команды и перемотка с громкого места в тишину.
-// node tests/key-edges.mjs [webkit|chromium]   (нужен npm run dev -- --port 5178)
+// Edge cases of changing the key: a late reply to an old command, and seeking from a loud place into silence.
+// node tests/key-edges.mjs [webkit|chromium]   (needs npm run dev -- --port 5178)
 import * as playwright from "playwright";
 const engine = process.argv[2] ?? "webkit";
 const browser = await playwright[engine].launch({ args: engine === "chromium" ? ["--autoplay-policy=no-user-gesture-required"] : [] }), page = await browser.newPage();
@@ -7,7 +7,7 @@ await page.goto(process.env.PAGE ?? "http://localhost:5178/");
 const out = await page.evaluate(async () => {
   const { Player } = await import("/src/player.ts"), { KeyShift } = await import("/src/key.ts");
   const RATE = 48000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  // Десять секунд тона, потом десять секунд точных нулей.
+  // Ten seconds of a tone, then ten seconds of exact zeros.
   const bytes = new DataView(new ArrayBuffer(44 + 20 * RATE * 2)), text = (at, s) => [...s].forEach((c, i) => bytes.setUint8(at + i, c.charCodeAt(0)));
   text(0, "RIFF"); bytes.setUint32(4, bytes.byteLength - 8, true); text(8, "WAVEfmt "); bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 1, true);
   bytes.setUint32(24, RATE, true); bytes.setUint32(28, RATE * 2, true); bytes.setUint16(32, 2, true); bytes.setUint16(34, 16, true); text(36, "data"); bytes.setUint32(40, 20 * RATE * 2, true);
@@ -30,7 +30,7 @@ const out = await page.evaluate(async () => {
     seeks.push({ key, before: peak(at - 0.3, at), after: peak(at + 0.01, at + 0.9) });
     player.pause();
   }
-  // Ответ на первую команду не приходит, а вторая команда уже играет на тех же узлах.
+  // The reply to the first command never comes, while the second command is already playing on the same nodes.
   const set = KeyShift.prototype.set;
   let first = true;
   KeyShift.prototype.set = async function (n) { const done = set.call(this, n); if (first) { first = false; await new Promise(() => {}); } return done; };
@@ -45,11 +45,11 @@ const out = await page.evaluate(async () => {
   return { seeks, late: peak(now - 0.5, now), playing: player.playing };
 });
 let ok = out.playing && out.late > 0.1;
-console.log(ok ? "ОК " : "НЕТ", "опоздавший ответ не глушит новую команду", out.late.toFixed(3));
+console.log(ok ? "OK  " : "FAIL", "a late reply does not mute the new command", out.late.toFixed(3));
 for (const { key, before, after } of out.seeks) {
   const good = before > 0.1 && after < 1e-4;
   ok &&= good;
-  console.log(good ? "ОК " : "НЕТ", "перемотка в тишину", key, `до ${before.toFixed(3)}, после ${after.toFixed(5)}`);
+  console.log(good ? "OK  " : "FAIL", "seeking into silence", key, `before ${before.toFixed(3)}, after ${after.toFixed(5)}`);
 }
 await browser.close();
 process.exit(ok ? 0 : 1);

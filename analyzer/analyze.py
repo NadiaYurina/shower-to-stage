@@ -1,11 +1,11 @@
-"""Песня -> song.json: высота голоса, ноты и слова на одной шкале времени.
+"""Song -> song.json: voice pitch, notes and words on one timeline.
 
-Обычно его зовёт add.py. Отдельно: source env.sh && uv run python analyze.py ../data/songs/<slug> --title "..." --artist "..."
-Дуэт мужчины и женщины: добавить --duet "Имя мужчины,Имя женщины".
-В папке песни должен лежать source.mp3 (или .wav/.flac/.m4a). Готовые дорожки (*.flac)
-и words.json не пересчитываются; для пересчёта добавить --force.
-Уже разобранную песню можно пересчитать без параметров: название и певцы возьмутся из song.json.
-Текст берётся из LRCLIB; свой кладётся рядом как lyrics.lrc или lyrics.txt.
+Usually called by add.py. On its own: source env.sh && uv run python analyze.py ../data/songs/<slug> --title "..." --artist "..."
+Duet of a man and a woman: add --duet "Man's name,Woman's name".
+The song folder must contain source.mp3 (or .wav/.flac/.m4a). Existing tracks (*.flac)
+and words.json are not recomputed; add --force to recompute them.
+A song that was already analysed can be redone without options: title and singers come from song.json.
+Lyrics come from LRCLIB; put your own next to the song as lyrics.lrc or lyrics.txt.
 """
 
 import argparse
@@ -22,41 +22,41 @@ import numpy as np
 import lyrics
 
 SEPARATION_MODEL = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
-# Оставляет только солиста: без неё линия в припевах прыгает на бэк-вокал.
+# Keeps only the lead singer: without it the line jumps to the backing vocals in choruses.
 LEAD_MODEL = "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
-# Делит уже отделённый вокал на мужской и женский.
+# Splits the already separated vocals into male and female.
 DUET_MODEL = "model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt"
 WHISPER_MLX, WHISPER_FASTER = "mlx-community/whisper-large-v3-turbo", "large-v3-turbo"
 
-# Растёт вместе с SONG_FORMAT в web/src/song.ts, когда меняется устройство song.json.
+# Goes up together with SONG_FORMAT in web/src/song.ts when the structure of song.json changes.
 FORMAT = 2
 
-# Диапазон поющего голоса: от нижнего баса до верхнего сопрано.
+# Singing voice range: from low bass to high soprano.
 VOICE_MIN_HZ, VOICE_MAX_HZ = 65.0, 1100.0
 VOICED_CONFIDENCE = 0.5
-# Тише пика вокала на столько дБ - это остатки музыки и реверберация, а не пение.
+# This many dB below the vocal peak is leftover music and reverb, not singing.
 SILENCE_BELOW_PEAK_DB = 38.0
-# Та же высота (с точностью до октавы), а второй певец громче на столько дБ - это его отзвук.
+# Same pitch (ignoring octaves) and the other singer is louder by this many dB: it is their bleed.
 BLEED_DB, BLEED_SEMITONES = 15.0, 0.7
-# Место без солиста показываем, только если высота близка к его мелодии рядом; иначе это бэк-вокал.
+# A spot without the lead is shown only if the pitch is close to the lead melody nearby; otherwise it is backing vocals.
 NEAR_SOLO_SECONDS, NEAR_SOLO_SEMITONES = 3.0, 5.0
-# Обрывок короче этого между паузами или скачками - ошибка распознавания, а не пение.
+# A fragment shorter than this between pauses or jumps is a detection error, not singing.
 MIN_RUN_SECONDS, JUMP_SEMITONES = 0.08, 5.0
 CONSONANT_SECONDS = 0.08
-# Дальше этого слово не продлеваем: длинный хвост может быть уже другим голосом.
+# Words are not extended beyond this: a long tail may already be another voice.
 MAX_TAIL_SECONDS = 1.0
-# У слова из настоящего текста начало известно точно, поэтому долгую ноту можно тянуть дальше.
+# A word from the real lyrics has an exact start, so a long note can be extended further.
 MAX_ALIGNED_TAIL_SECONDS = 4.0
-# Слово поёт и второй голос, если он звучит хотя бы такую долю от времени первого.
+# The second voice sings the word too if it sounds for at least this share of the first voice's time.
 SHARED_WORD_RATIO = 0.5
-# Столько пения подряд без единого слова - пропуск распознавания, а не вокализ.
+# This much continuous singing without a single word is a recognition gap, not a vocalise.
 MISSED_SINGING_SECONDS = 3.0
-# Паузы короче этой (вдох, глухие согласные) не прерывают пение.
+# Pauses shorter than this (breath, voiceless consonants) do not interrupt singing.
 BREATH_SECONDS = 1.0
 
 
 def separate(source: Path, model: str, stems: dict[str, str], force: bool) -> None:
-    """Раскладывает запись на дорожки; stems - имя дорожки у модели -> имя файла без расширения."""
+    """Splits a recording into tracks; stems maps the model's track name -> file name without extension."""
     if not force and all((source.parent / f"{name}.flac").exists() for name in stems.values()):
         return
     command = [
@@ -91,7 +91,7 @@ def floor_of(pitch):
 
 
 def near_solo(times, midi, sure, unsure):
-    """Оставляет из неуверенных кадров те, что продолжают мелодию солиста."""
+    """Of the unsure frames, keeps those that continue the lead melody."""
     keep = np.zeros(len(times), dtype=bool)
     reach = round(NEAR_SOLO_SECONDS / (times[1] - times[0])) if len(times) > 1 else 0
     for i in np.flatnonzero(unsure):
@@ -102,7 +102,7 @@ def near_solo(times, midi, sure, unsure):
 
 
 def drop_blips(times, midi, voiced):
-    """Убирает короткие обрывки между паузами и резкими скачками."""
+    """Removes short fragments between pauses and sharp jumps."""
     voiced = voiced.copy()
     if len(times) < 2:
         return voiced
@@ -122,7 +122,7 @@ def drop_blips(times, midi, voiced):
 
 
 def build_voice(name, pitch, midi, voiced, sure, loudness_db):
-    """Собирает один голос: линия по кадрам и ноты."""
+    """Builds one voice: the per-frame line and the notes."""
     from swift_f0 import PitchResult, segment_notes
 
     times = pitch.timestamps
@@ -136,7 +136,7 @@ def build_voice(name, pitch, midi, voiced, sure, loudness_db):
     jumps = np.flatnonzero(voiced[1:] & voiced[:-1] & (np.abs(np.diff(midi)) > JUMP_SEMITONES)) + 1
     notes = []
     for note in segment_notes(clean):
-        # Нота не перешагивает скачок: на нём рвётся и линия.
+        # A note does not cross a jump: the line breaks there too.
         cuts = [float(times[j]) for j in jumps if note.start < times[j] < note.end]
         for start, end in zip([float(note.start), *cuts], [*cuts, float(note.end)]):
             inside = (times >= start) & (times < end)
@@ -149,23 +149,23 @@ def build_voice(name, pitch, midi, voiced, sure, loudness_db):
                 })
     return {
         "name": name,
-        # Высота в полутонах MIDI на каждый кадр; null - голоса нет.
+        # Pitch in MIDI semitones for each frame; null means no voice.
         "pitch": [round(float(m), 2) if v else None for m, v in zip(midi, voiced)],
-        # 1 - высота по отдельной дорожке певца, 0 - по всему вокалу: может быть бэк-вокал.
+        # 1: pitch from the singer's own track, 0: from the full vocals, so it may be backing vocals.
         "sure": [int(x) for x in sure],
         "notes": notes,
     }
 
 
 def solo_line(song_dir: Path):
-    """Высота по солисту, а где он не слышен отдельно - по всему вокалу с пометкой sure=0."""
+    """Pitch from the lead singer; where the lead is not heard separately, from the full vocals, marked sure=0."""
     whole, solo = detect(song_dir / "vocals.flac"), detect(song_dir / "lead.flac")
     if len(whole.timestamps) != len(solo.timestamps):
-        raise ValueError("vocals.flac и lead.flac разной длины: пересчитайте с --force")
+        raise ValueError("vocals.flac and lead.flac differ in length: rerun with --force")
     sure = sounding(solo, floor_of(solo))
     midi = np.where(sure, to_midi(solo), to_midi(whole))
     extra = near_solo(whole.timestamps, midi, sure, sounding(whole, floor_of(whole)) & ~sure)
-    # Громкость с одной дорожки: на стыке двух разных ноты рвались бы из-за перепада уровня.
+    # Loudness from one track: where two different tracks meet, the level change would break notes.
     solo.confidence = np.where(sure, solo.confidence, whole.confidence)
     return solo, midi, sure | extra, sure, whole.loudness_db
 
@@ -175,9 +175,9 @@ def solo_voice(song_dir: Path, name: str):
 
 
 def read_parts(song_dir: Path, names: list[str]) -> list[tuple[float, float, int]]:
-    """Кто поёт один: parts.txt со строками «0:12-1:09 Иванов». Что не названо, поют вместе.
+    """Who sings alone: parts.txt with lines like "0:12-1:09 Smith". Anything not listed is sung together.
 
-    Модель делит голоса на мужской и женский по звуку и путает высокого тенора с женщиной; человек знает точнее.
+    The model splits voices into male and female by sound and mistakes a high tenor for a woman; a person knows better.
     """
     path = song_dir / "parts.txt"
     if not path.exists():
@@ -189,18 +189,18 @@ def read_parts(song_dir: Path, names: list[str]) -> list[tuple[float, float, int
         span, _, name = line.strip().partition(" ")
         start, end = (sum(float(x) * 60**i for i, x in enumerate(reversed(t.split(":")))) for t in span.split("-"))
         if name.strip() not in names or start >= end:
-            raise ValueError(f"{path.name}: не понимаю строку «{line}», певцы: {', '.join(names)}")
+            raise ValueError(f"{path.name}: cannot parse line '{line}', singers: {', '.join(names)}")
         parts.append((start, end, names.index(name.strip())))
     return parts
 
 
 def duet_voices(song_dir: Path, names: list[str]):
-    """По линии на каждого певца; отзвук одного в дорожке другого отбрасывается."""
+    """One line per singer; bleed of one singer in the other's track is dropped."""
     whole = detect(song_dir / "vocals.flac")
     floor = floor_of(whole)
     tracks = [detect(song_dir / "male.flac"), detect(song_dir / "female.flac")]
     if len({len(track.timestamps) for track in [whole, *tracks]}) != 1:
-        raise ValueError("vocals.flac, male.flac и female.flac разной длины: пересчитайте с --force")
+        raise ValueError("vocals.flac, male.flac and female.flac differ in length: rerun with --force")
     apart = np.abs((to_midi(tracks[0]) - to_midi(tracks[1]) + 6.0) % 12.0 - 6.0)
     parts = read_parts(song_dir, names)
     line = solo_line(song_dir) if parts else None
@@ -209,7 +209,7 @@ def duet_voices(song_dir: Path, names: list[str]):
         bleed = sounding(other, floor) & (own.loudness_db < other.loudness_db - BLEED_DB) & (apart < BLEED_SEMITONES)
         voiced, midi, sure, loudness = sounding(own, floor) & ~bleed, to_midi(own), np.ones(len(bleed), dtype=bool), own.loudness_db.copy()
         for start, end, singer in parts:
-            # Поёт один: линия берётся как в обычной песне, без подпевок, второй молчит.
+            # One singer alone: the line is taken as in a regular song, without backing vocals; the other is silent.
             alone = (whole.timestamps >= start) & (whole.timestamps < end)
             pitch, solo_midi, solo_voiced, solo_sure, solo_loudness = line
             voiced[alone] = solo_voiced[alone] & (singer == n)
@@ -219,7 +219,7 @@ def duet_voices(song_dir: Path, names: list[str]):
 
 
 def missed_singing(lines: list, times, voiced) -> list[tuple[float, float]]:
-    """Непрерывные участки пения, на которых нет ни одного слова."""
+    """Continuous stretches of singing that have no words at all."""
     words = sorted((w for line in lines for w in line["words"]), key=lambda w: w["start"])
     uncovered = voiced.copy()
     for word in words:
@@ -230,7 +230,7 @@ def missed_singing(lines: list, times, voiced) -> list[tuple[float, float]]:
     holes = []
     for run in np.split(frames, np.flatnonzero(np.diff(times[frames]) > BREATH_SECONDS) + 1):
         start, end = float(times[run[0]]), float(times[run[-1]])
-        # Слово внутри участка делит его: распознавать поверх готовых слов нельзя.
+        # A word inside the stretch splits it: recognition must not run over existing words.
         inner = [w for w in words if start < w["start"] < end]
         for left, right in zip([start, *(w["end"] for w in inner)], [*(w["start"] for w in inner), end]):
             sung = ((times[run] >= left) & (times[run] <= right)).sum() * (times[1] - times[0])
@@ -242,7 +242,7 @@ def missed_singing(lines: list, times, voiced) -> list[tuple[float, float]]:
 
 
 def split_at(lines: list, moment: float) -> list:
-    """Разрывает строку, внутрь которой попадает найденный пропуск."""
+    """Splits the line that has the found gap inside it."""
     result = []
     for line in lines:
         head = [w for w in line["words"] if w["start"] < moment]
@@ -252,7 +252,7 @@ def split_at(lines: list, moment: float) -> list:
 
 
 def listener():
-    """Распознавание слов: на маке с чипом Apple через MLX, на остальных компьютерах через faster-whisper."""
+    """Word recognition: MLX on a Mac with an Apple chip, faster-whisper on other computers."""
     if platform.system() == "Darwin" and platform.machine() == "arm64" and os.environ.get("WHISPER") != "faster":
         import mlx_whisper
 
@@ -263,11 +263,11 @@ def listener():
         import librosa
         from faster_whisper import WhisperModel
 
-        # Видеокарту он находит сам, а int8 и на обычном процессоре считает за разумное время.
+        # It finds the GPU by itself, and int8 runs in reasonable time even on a regular CPU.
         model = WhisperModel(os.environ.get("WHISPER_MODEL", WHISPER_FASTER), compute_type="int8")
 
         def hear(path, **options):
-            # Звук читаем сами: встроенное чтение ломается с новыми версиями библиотеки av.
+            # We read the audio ourselves: the built-in reader breaks with newer versions of the av library.
             segments, info = model.transcribe(librosa.load(path, sr=16000, mono=True)[0], **options)
             return info.language, [[(w.word, w.start, w.end) for w in s.words or []] for s in segments]
     return hear
@@ -283,7 +283,7 @@ def transcribe(song_dir: Path, language: str | None, times, voiced, force: bool)
     hear = listener()
 
     def recognize(language, **options):
-        # Без условия на прошлый текст: иначе одна ошибка на проигрыше тянется через всю песню.
+        # Not conditioned on previous text: otherwise one error in an instrumental break carries through the whole song.
         found, segments = hear(str(song_dir / "vocals.flac"), language=language, word_timestamps=True, condition_on_previous_text=False, **options)
         lines = []
         for segment in segments:
@@ -293,7 +293,7 @@ def transcribe(song_dir: Path, language: str | None, times, voiced, force: bool)
         return found, lines
 
     language, lines = recognize(language, hallucination_silence_threshold=2.0)
-    # Whisper любит пропускать повторы припева: такие места распознаём отдельно.
+    # Whisper tends to skip repeated choruses: such places are recognised separately.
     for start, end in missed_singing(lines, times, voiced):
         _, found = recognize(language, clip_timestamps=[start, end])
         lines = split_at(lines, start) + [line for line in found if line["words"][0]["start"] >= start - 0.1 and line["words"][-1]["end"] <= end + 0.1]
@@ -304,24 +304,24 @@ def transcribe(song_dir: Path, language: str | None, times, voiced, force: bool)
 
 
 def place_words(lines: list, times, voiced_by_voice: list, known: bool = False) -> list:
-    """Прижимает границы слов к звучащему голосу и отмечает, кто поёт слово.
+    """Snaps word boundaries to the sounding voice and marks who sings each word.
 
-    Whisper растягивает слова на соседние паузы, поэтому его границы - только подсказка.
+    Whisper stretches words over neighbouring pauses, so its boundaries are only a hint.
     """
     words = [dict(w) for line in lines for w in line["words"]]
     for i, word in enumerate(words):
         limit = words[i + 1]["start"] if i + 1 < len(words) else float(times[-1])
         start, end = word["start"], min(word["end"], limit)
-        # Кто поёт, решаем до продления слова: в хвосте может вступить уже другой певец.
+        # Who sings is decided before extending the word: another singer may come in during the tail.
         inside = (times >= start) & (times <= end)
         heard = [int(v[inside].sum()) for v in voiced_by_voice]
         word["voices"] = [n for n, count in enumerate(heard) if count and count >= SHARED_WORD_RATIO * max(heard)]
         if word["voices"]:
             voiced = np.logical_or.reduce([voiced_by_voice[n] for n in word["voices"]])
             frames = np.flatnonzero(inside & voiced)
-            # Глухая согласная звучит раньше, чем у голоса появляется высота.
+            # A voiceless consonant sounds before the voice has a pitch.
             start = max(start, float(times[frames[0]]) - CONSONANT_SECONDS)
-            # Слово тянется, пока голос не замолчал, не началось следующее слово и хвост не слишком длинный.
+            # The word extends until the voice stops, the next word starts or the tail gets too long.
             last, until = frames[-1], min(limit, end + (MAX_ALIGNED_TAIL_SECONDS if known else MAX_TAIL_SECONDS))
             while last + 1 < len(times) and voiced[last + 1] and times[last + 1] <= until:
                 last += 1
@@ -329,12 +329,12 @@ def place_words(lines: list, times, voiced_by_voice: list, known: bool = False) 
         word["start"], word["end"] = round(start, 3), round(max(start, end), 3)
     rest = iter(words)
     placed = [{"words": [next(rest) for _ in line["words"]]} for line in lines]
-    # Распознанная строка, под которой никто не поёт, - выдумка на проигрыше. В настоящем тексте это бэк-вокал.
+    # A recognised line with nobody singing under it is made up over an instrumental break. In the real lyrics it is backing vocals.
     return [line for line in placed if known or any(word["voices"] for word in line["words"])]
 
 
 def language_of(title: str) -> str | None:
-    """Язык по буквам названия: на слух Whisper иногда принимает русскую песню за английскую."""
+    """Language from the letters of the title: by ear, Whisper sometimes takes a Russian song for an English one."""
     if not re.search("[а-яёіїєґ]", title, re.I):
         return None
     return "uk" if re.search("[іїєґ]", title, re.I) else "ru"
@@ -345,9 +345,9 @@ def main() -> None:
     parser.add_argument("song_dir", type=Path)
     parser.add_argument("--title")
     parser.add_argument("--artist")
-    parser.add_argument("--credit", help="лицензия и источник записи")
-    parser.add_argument("--language", default=None, help="ru, en, ...; по умолчанию определяется сам")
-    parser.add_argument("--duet", default=None, metavar="ОН,ОНА", help="дуэт мужчины и женщины: их имена через запятую")
+    parser.add_argument("--credit", help="license and source of the recording")
+    parser.add_argument("--language", default=None, help="ru, en, ...; detected automatically by default")
+    parser.add_argument("--duet", default=None, metavar="HIM,HER", help="duet of a man and a woman: their names separated by a comma")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     if (ready := args.song_dir / "song.json").exists():
@@ -357,12 +357,12 @@ def main() -> None:
             if getattr(args, option) is None:
                 setattr(args, option, old[option])
     if not args.title:
-        parser.error("нужно название: --title")
+        parser.error("a title is required: --title")
     args.artist, args.credit = args.artist or "", args.credit or ""
     args.language = args.language or language_of(args.title)
     names = [n.strip() for n in args.duet.split(",")] if args.duet else None
     if names and len(names) != 2:
-        parser.error('--duet ждёт два имени через запятую, например "Иванов,Петрова"')
+        parser.error('--duet expects two names separated by a comma, for example "Smith,Jones"')
 
     song_dir = args.song_dir.resolve()
     source = next(p for p in sorted(song_dir.glob("source.*")) if p.suffix in {".mp3", ".wav", ".flac", ".m4a"})
@@ -371,30 +371,30 @@ def main() -> None:
     def step(text: str) -> None:
         print(f"[{time.time() - started:6.1f}s] {text}", flush=True)
 
-    step("разделение на голос и музыку")
+    step("separating voice and music")
     separate(source, SEPARATION_MODEL, {"Vocals": "vocals", "Instrumental": "instrumental"}, args.force)
     if names:
-        step("разделение дуэта на два голоса")
+        step("splitting the duet into two voices")
         separate(song_dir / "vocals.flac", DUET_MODEL, {"male": "male", "female": "female"}, args.force)
     if not names or read_parts(song_dir, names):
-        step("солист без бэк-вокала")
+        step("lead singer without backing vocals")
         separate(source, LEAD_MODEL, {"Vocals": "lead"}, args.force)
-    step("высота голоса")
+    step("voice pitch")
     voices = duet_voices(song_dir, names) if names else solo_voice(song_dir, args.artist)
     times = detect(song_dir / "vocals.flac").timestamps
-    step("слова")
+    step("words")
     voiced = [np.array([p is not None for p in v["pitch"]]) for v in voices]
     transcript = transcribe(song_dir, args.language, times, np.logical_or.reduce(voiced), args.force)
     lines, origin = transcript["lines"], None
     heard = [word for line in lines for word in line["words"]]
     if found := lyrics.find(song_dir, args.artist, args.title, heard, args.force):
-        step(f"настоящий текст: {found['source']}, совпадает с услышанным на {found['likeness']:.0%}")
+        step(f"real lyrics: {found['source']}, {found['likeness']:.0%} match with what was heard")
         try:
             lines, origin = lyrics.place(found, lines, song_dir / "vocals.flac", times, np.logical_or.reduce(voiced)), found["source"]
         except ValueError as error:
-            step(f"{error}, остаётся распознанный")
+            step(f"{error}, keeping the recognised text")
     else:
-        step("настоящий текст не нашёлся, остаётся распознанный")
+        step("real lyrics not found, keeping the recognised text")
 
     song = {
         "format": FORMAT,
@@ -406,7 +406,7 @@ def main() -> None:
         "frame": round(float(times[1] - times[0]), 6),
         "firstFrame": round(float(times[0]), 6),
         "voices": voices,
-        # Откуда текст: из LRCLIB или из своего файла; null - распознан.
+        # Where the lyrics came from: LRCLIB or your own file; null means recognised.
         "lyrics": origin,
         "lines": place_words(lines, times, voiced, origin is not None),
     }
@@ -416,10 +416,10 @@ def main() -> None:
         if len(line):
             low, high = np.percentile(line, [2, 98])
             sure = np.array(voice["sure"], dtype=bool)[heard].mean()
-            step(f"{voice['name']}: поёт {len(line) * song['frame']:.0f} с, MIDI {low:.1f}-{high:.1f}, уверенно {sure:.0%}")
+            step(f"{voice['name']}: sings {len(line) * song['frame']:.0f} s, MIDI {low:.1f}-{high:.1f}, sure {sure:.0%}")
         else:
-            step(f"{voice['name']}: голоса не нашлось, похоже на минусовку")
-    step(f"готово: строк {len(song['lines'])}, слов {sum(len(l['words']) for l in song['lines'])}")
+            step(f"{voice['name']}: no voice found, looks like a backing track")
+    step(f"done: lines {len(song['lines'])}, words {sum(len(l['words']) for l in song['lines'])}")
 
 
 if __name__ == "__main__":

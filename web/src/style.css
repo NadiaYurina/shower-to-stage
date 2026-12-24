@@ -137,3 +137,5 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 .rows button.quiet { background: var(--grid); padding: 6px 12px; min-width: 0; font-weight: 400; }
 #voice-past { color: var(--dim); }
 #voice-past ul { margin: 6px 0 0; }
+#signed-out { margin: 0; padding: 10px 14px; background: var(--panel); border-radius: 10px; color: var(--text); }
+#signed-out a { color: var(--voice); }

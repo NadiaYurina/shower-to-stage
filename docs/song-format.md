@@ -1,25 +1,25 @@
-# Формат песни
+# Song format
 
-Песня - это один zip с разметкой и двумя звуковыми дорожками. Сервер принимает только такой файл и отклоняет всё, что не совпало с описанием ниже.
+A song is one zip with markup and two audio tracks. The server accepts only this kind of file and refuses anything that differs from the description below.
 
-`<песня>.song.zip` - zip **без сжатия**, внутри ровно три файла: `song.json`, `vocals.m4a`, `instrumental.m4a`. Собирает его `analyzer/pack.py`, проверяет `server/bundle.mjs`.
+`<song>.song.zip` is an **uncompressed** zip with exactly three files: `song.json`, `vocals.m4a`, `instrumental.m4a`. `analyzer/pack.py` builds it, `server/bundle.mjs` checks it.
 
-## song.json, формат 2
+## song.json, format 2
 
-| Поле | Что значит |
+| Field | Meaning |
 |---|---|
 | `format` | `2` |
-| `slug` | имя песни в адресе: латиница, цифры, дефисы |
-| `title`, `artist`, `credit`, `language` | название, артист, источник записи, язык |
+| `slug` | the song's name in the address: latin letters, digits, hyphens |
+| `title`, `artist`, `credit`, `language` | title, artist, source of the recording, language |
 | `audio` | `"m4a"` |
-| `duration` | длина в секундах |
-| `frame`, `firstFrame` | шаг линии голоса и время её первой точки, в секундах |
-| `voices` | от одного до четырёх голосов |
-| `lyrics` | откуда слова, или `null` |
-| `lines` | строки: `{ "words": [...] }` |
+| `duration` | length in seconds |
+| `frame`, `firstFrame` | step of the pitch line and the time of its first point, in seconds |
+| `voices` | one to four voices |
+| `lyrics` | where the lyrics come from, or `null` |
+| `lines` | lines: `{ "words": [...] }` |
 
-Голос: `name`; `pitch` - высота в каждой точке, номер ноты MIDI или `null`; `sure` - `1`, если высота надёжна, иначе `0`; `notes` - ноты `{ start, end, midi, sure }`, здесь `sure` - `true` или `false`. У всех голосов одинаковое число точек.
+A voice has `name`; `pitch`, the pitch at each point as a MIDI note number or `null`; `sure`, `1` if the pitch is reliable and `0` if not; and `notes`, a list of `{ start, end, midi, sure }`, where `sure` is `true` or `false`. All voices have the same number of points.
 
-Слово: `text`, `start`, `end` в секундах и `voices` - номера голосов, которые его поют.
+A word has `text`, `start` and `end` in seconds, and `voices`, the numbers of the voices that sing it.
 
-Меняете формат - увеличьте `format` в `analyzer/analyze.py`, `server/bundle.mjs` и на странице. Маленький пример делает `server/tests/demo_song.py`.
+If you change the format, increase `format` in `analyzer/analyze.py`, `server/bundle.mjs` and on the page. `server/tests/demo_song.py` makes a small example.

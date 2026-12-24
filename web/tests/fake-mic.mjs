@@ -1,12 +1,12 @@
-// Выполняется в странице до её кода: page.addInitScript(fakeMic, задержка в мс).
+// Runs in the page before its own code: page.addInitScript(fakeMic, delay in ms).
 export const fakeMic = (delay) => {
-  // Микрофон подменён дорожкой, которую страница играет как голос певца: часы общие, задержка точная.
+  // The microphone is replaced with the track the page plays as the singer's voice: one shared clock, an exact delay.
   let ctx, count = 0;
   window.streams = [];
   window.asks = [];
   const Real = AudioContext;
   window.AudioContext = class extends Real { constructor(...a) { super(...a); ctx = this; } };
-  // Прибор на общем выходе: играет ли страница на самом деле, по каналам.
+  // A meter on the main output: whether the page is really playing, per channel.
   const connect = AudioNode.prototype.connect;
   AudioNode.prototype.connect = function (to, ...rest) {
     if (ctx && to === ctx.destination) {
@@ -16,7 +16,7 @@ export const fakeMic = (delay) => {
         window.bus.channelCountMode = "explicit";
         connect.call(window.bus, splitter);
         window.meters = [0, 1].map((n) => { const a = ctx.createAnalyser(); a.fftSize = 32768; connect.call(splitter, a, n); return a; });
-        // Разница каналов: в моно ноль.
+        // Difference between the channels: zero in mono.
         const minus = ctx.createGain(), side = ctx.createAnalyser();
         minus.gain.value = -1;
         side.fftSize = 32768;
@@ -46,7 +46,7 @@ export const fakeMic = (delay) => {
     return window.sink.stream;
   };
   MediaDevices.prototype.getUserMedia = async () => {
-    if (window.denyMic) throw new DOMException("нет", "NotAllowedError");
+    if (window.denyMic) throw new DOMException("denied", "NotAllowedError");
     return window.holdMic ? new Promise((resolve) => window.asks.push(() => resolve(give()))) : give();
   };
 };

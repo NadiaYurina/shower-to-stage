@@ -1,5 +1,5 @@
-// Поём голосом самого певца с известной задержкой: линия должна лечь на ноты.
-// node tests/mic.mjs [webkit|chromium]   (нужен npm run dev -- --port 5178)
+// We sing with the singer's own voice at a known delay: the line must land on the notes.
+// node tests/mic.mjs [webkit|chromium]   (needs npm run dev -- --port 5178)
 import * as playwright from "playwright";
 import { fakeMic } from "./fake-mic.mjs";
 import { DUET, catalogReady, openSong } from "./open-song.mjs";
@@ -7,14 +7,14 @@ import { DUET, catalogReady, openSong } from "./open-song.mjs";
 const DELAY = 180, engine = process.argv[2] ?? "webkit";
 const browser = await playwright[engine].launch();
 const results = [];
-const check = (name, ok, details) => { results.push(ok); console.log(ok ? "ОК " : "НЕТ", name, JSON.stringify(details)); };
+const check = (name, ok, details) => { results.push(ok); console.log(ok ? "OK  " : "FAIL", name, JSON.stringify(details)); };
 
 async function open() {
   const page = await browser.newPage({ viewport: { width: 1400, height: 700 } });
-  page.on("pageerror", (e) => console.log("ошибка страницы:", e.message));
+  page.on("pageerror", (e) => console.log("page error:", e.message));
   await page.addInitScript(fakeMic, DELAY);
   await page.goto(process.env.PAGE ?? "http://localhost:5178/");
-  // Песня всегда одна и та же, какие бы ни стояли в каталоге первыми.
+  // Always the same song, whichever ones come first in the catalog.
   await catalogReady(page);
   await openSong(page, "code-monkey");
   await page.waitForFunction(() => title.textContent === "Code Monkey" && !document.getElementById("play").disabled);
@@ -34,71 +34,71 @@ async function singing() {
   await page.click("#mic", { delay: 100 });
   await page.waitForTimeout(200);
   let s = await state(page);
-  check("отказ в доступе объяснён", /Нет доступа/.test(s.hint) && s.mic === "Петь", s);
+  check("denied access is explained", /No access/.test(s.hint) && s.mic === "Sing", s);
   await page.evaluate(() => { window.denyMic = false; });
   await page.click("#mic", { delay: 100 });
-  await page.waitForFunction(() => mic.textContent === "Не петь");
+  await page.waitForFunction(() => mic.textContent === "Stop singing");
   s = await state(page);
-  check("микрофон включился, голос певца убран", s.vocals === "0" && s.live === 1, s);
+  check("the microphone is on, the singer's voice is removed", s.vocals === "0" && s.live === 1, s);
   await page.click("#play", { delay: 100 });
   await page.waitForTimeout(8000);
   await page.screenshot({ path: process.env.SHOT ?? "/dev/null", type: "png" });
   await page.click("#play", { delay: 100 });
   await page.waitForTimeout(500);
-  // Песня стоит, поэтому все сдвиги сравниваются на одном и том же пении.
+  // The song is paused, so all delays are compared on the same singing.
   const scores = {};
   for (const ms of [DELAY, 210, 240, 270, 600]) scores[ms] = await scoreAt(page, ms);
   const best = Math.max(...Object.values(scores));
-  check("свой голос попадает в ноты", best >= 90, scores);
-  check("неверный сдвиг портит оценку", scores[600] < best - 15, scores[600]);
+  check("the own voice hits the notes", best >= 90, scores);
+  check("a wrong delay spoils the score", scores[600] < best - 15, scores[600]);
   await page.click("#mic", { delay: 100 });
   s = await state(page);
-  check("голос певца вернулся, микрофон отпущен", s.vocals === "1" && s.mic === "Петь" && s.live === 0, s);
+  check("the singer's voice is back, the microphone is released", s.vocals === "1" && s.mic === "Sing" && s.live === 0, s);
 }
 
-/** Микрофон включили посреди песни: музыка не должна замолчать. */
+/** The microphone was turned on mid-song: the music must not go silent. */
 async function midway() {
   const page = await open(), loud = () => page.evaluate(() => window.loudness());
   await page.click("#play", { delay: 100 });
   await page.waitForTimeout(4000);
   const before = await loud();
   await page.click("#mic", { delay: 100 });
-  await page.waitForFunction(() => mic.textContent === "Не петь");
+  await page.waitForFunction(() => mic.textContent === "Stop singing");
   await page.waitForTimeout(2500);
   const singing = await loud();
   await page.click("#mic", { delay: 100 });
   await page.waitForTimeout(2500);
   const after = await loud();
-  check("музыка играет до, во время и после пения", [before, singing, after].every(([left, right]) => left > 20 && right > 20), { before, singing, after });
-  check("во время пения моно, потом снова стерео", before[2] > 3 && singing[2] === 0 && after[2] > 3, { before, singing, after });
+  check("the music plays before, during and after singing", [before, singing, after].every(([left, right]) => left > 20 && right > 20), { before, singing, after });
+  check("mono while singing, then stereo again", before[2] > 3 && singing[2] === 0 && after[2] > 3, { before, singing, after });
 }
 
-/** Без наушников: микрофон слышит и голос, и музыку вровень с ним. */
+/** Without headphones: the microphone hears both the voice and the music at the same level. */
 async function speakers() {
   const page = await open();
   await page.evaluate(() => { window.speakers = true; });
   await page.click("#mic", { delay: 100 });
-  await page.waitForFunction(() => mic.textContent === "Не петь");
+  await page.waitForFunction(() => mic.textContent === "Stop singing");
   await page.evaluate(() => { document.getElementById("vocals").value = 0; });
   await page.click("#play", { delay: 100 });
   await page.waitForTimeout(14000);
   await page.click("#play", { delay: 100 });
   await page.waitForTimeout(600);
   const s = await state(page), measured = await page.evaluate(() => Number(document.getElementById("delay").value));
-  check("без наушников музыка не мешает", s.score >= 80, s.score);
-  check("сдвиг голоса измерен сам", measured >= DELAY + 10 && measured <= DELAY + 60, measured);
-  // Выключили и включили вычитание: измеряем заново, а не по старой памяти.
+  check("without headphones the music does not interfere", s.score >= 80, s.score);
+  check("the voice delay is measured by itself", measured >= DELAY + 10 && measured <= DELAY + 60, measured);
+  // The subtraction was turned off and on: we measure anew, not from old memory.
   await page.click("#cancel", { delay: 100 });
   await page.click("#cancel", { delay: 100 });
   await page.click("#play", { delay: 100 });
   await page.waitForTimeout(6000);
   await page.click("#play", { delay: 100 });
   const again = await page.evaluate(() => Number(document.getElementById("delay").value));
-  check("после выключателя сдвиг тот же", Math.abs(again - measured) <= 10, [measured, again]);
-  check("вычитание можно выключить", await page.evaluate(() => !document.getElementById("cancel-label").hidden && document.getElementById("cancel").checked), true);
+  check("the delay is the same after the switch", Math.abs(again - measured) <= 10, [measured, again]);
+  check("the subtraction can be turned off", await page.evaluate(() => !document.getElementById("cancel-label").hidden && document.getElementById("cancel").checked), true);
   const scores = {};
   for (const ms of [measured - 60, measured, measured + 60]) scores[ms] = await scoreAt(page, ms);
-  check("измеренный сдвиг лучше соседних", scores[measured] >= Math.max(...Object.values(scores)), scores);
+  check("the measured delay is better than its neighbors", scores[measured] >= Math.max(...Object.values(scores)), scores);
 }
 
 async function races() {
@@ -111,31 +111,31 @@ async function races() {
   await page.click("#mic", { delay: 100 });
   await page.waitForTimeout(200);
   await page.evaluate(() => { window.asks[1](); });
-  await page.waitForFunction(() => mic.textContent === "Не петь");
+  await page.waitForFunction(() => mic.textContent === "Stop singing");
   await page.evaluate(() => { window.asks[0](); });
   await page.waitForTimeout(300);
   let s = await state(page);
-  check("запоздалое разрешение не держит микрофон", s.live === 1 && s.mic === "Не петь", s);
-  await page.route("**/code-monkey/song.json", (route) => route.fulfill({ body: "не json" }));
+  check("a late permission does not hold the microphone", s.live === 1 && s.mic === "Stop singing", s);
+  await page.route("**/code-monkey/song.json", (route) => route.fulfill({ body: "not json" }));
   await openSong(page, "code-monkey");
-  await page.waitForFunction(() => title.textContent.startsWith("Не удалось"));
+  await page.waitForFunction(() => title.textContent.startsWith("Could not open"));
   s = await state(page);
-  check("песня не открылась, но микрофон можно выключить", !s.off && s.mic === "Не петь", s);
+  check("the song did not open, but the microphone can be turned off", !s.off && s.mic === "Stop singing", s);
   await page.click("#mic", { delay: 100 });
   s = await state(page);
-  check("микрофон выключен, громкость вернулась", s.live === 0 && s.vocals === "1" && s.mic === "Петь", s);
+  check("the microphone is off, the volume is back", s.live === 0 && s.vocals === "1" && s.mic === "Sing", s);
 }
 
 async function cancel() {
   const page = await open();
-  // Разрешение выдано, но модуль захвата завис.
+  // Access is granted, but the capture module hangs.
   await page.evaluate(() => { AudioWorklet.prototype.addModule = () => new Promise(() => {}); });
   await page.click("#mic", { delay: 100 });
   await page.waitForFunction(() => window.streams.length === 1);
   const before = await state(page);
   await page.click("#mic", { delay: 100 });
   const s = await state(page);
-  check("отмена сразу отпускает микрофон", before.live === 1 && before.mic === "Отмена" && s.live === 0 && s.mic === "Петь", s);
+  check("cancelling releases the microphone at once", before.live === 1 && before.mic === "Cancel" && s.live === 0 && s.mic === "Sing", s);
 }
 
 async function rules() {
@@ -147,7 +147,7 @@ async function rules() {
     const voice = (pitch) => ({ name: "", notes: [], sure: pitch.map(() => 1), pitch });
     const song = { frame: 0.016, firstFrame: 0, voices: [voice(line), voice(line.map((m) => m + 12))] };
     const D = 0.24, percent = (t) => (t.score() === null ? null : Math.round(t.score() * 100));
-    // clock - часы AudioContext в миг запуска: они идут вперёд, даже когда песню отматывают назад.
+    // clock - the AudioContext clock at the start: it runs forward even when the song is rewound.
     const sing = (up, from = 0, to = 16, take = new Take(song, 0), clock = 0) => {
       take.setDelay(D);
       take.start(from, clock);
@@ -166,12 +166,12 @@ async function rules() {
     const rewound = sing(0);
     sing(0, 5, 10, rewound, 100);
     const seam = times(rewound.between(4.9, 5.1));
-    // Песню остановили на 10-й секунде, последние слова ещё в пути.
+    // The song was stopped at second 10, the last words are still on their way.
     const tail = new Take(song, 0);
     tail.setDelay(D);
     tail.start(0, 0);
     for (let t = 0; t < 10.5; t += 0.008) { if (t >= 10 && t < 10.008) tail.finish(10, 10); tail.add({ time: t, midi: 57 }); }
-    // То же, но песню сразу перемотали на 12-ю секунду; потом пауза на минуту с включённым микрофоном.
+    // The same, but the song was moved to second 12 at once; then a minute's pause with the microphone on.
     const hop = new Take(song, 0);
     hop.setDelay(D);
     hop.start(0, 0);
@@ -188,7 +188,7 @@ async function rules() {
     late.start(0, 0);
     for (let t = 0; t < 16; t += 0.008) late.add({ time: t, midi: (line[Math.round((t - D) / 0.016)] ?? 57) - 12 });
     late.setDelay(D);
-    // Переход на октаву вверх без ошибок.
+    // A jump an octave up without mistakes.
     const leap = { frame: 0.016, firstFrame: 0, voices: [voice(Array.from({ length: 600 }, (_, i) => (i < 300 ? 60 : 72)))] };
     const jumper = new Take(leap, 0);
     jumper.start(0, 0);
@@ -216,19 +216,19 @@ async function rules() {
     t0 = performance.now();
     for (let i = 0; i < 1000; i++) big.score();
     return {
-      вровень: percent(sing(0)), октавой_ниже: percent(sing(-12)), двумя_ниже: percent(sing(-24)), мимо_на_4: percent(sing(4)),
-      другой_певец: percent(switched), сдвиг_потом: percent(late), шов: seam.length, шов_по_порядку: sorted(times(rewound.between(0, 16))),
-      конец: +times(tail.between(9, 11)).at(-1).toFixed(2), скачок_мимо: jumper.between(0, 10).filter((p) => p && Math.abs(p.off) > 1).length,
-      хвост_при_перемотке: hopped, пауза_не_копит: idle, метки_растут: sorted(stamps), ползунок_мс: Math.round(slider), тысяча_оценок_мс: Math.round(performance.now() - t0),
+      level: percent(sing(0)), octaveBelow: percent(sing(-12)), twoBelow: percent(sing(-24)), offBy4: percent(sing(4)),
+      otherSinger: percent(switched), delayLater: percent(late), seam: seam.length, seamSorted: sorted(times(rewound.between(0, 16))),
+      end: +times(tail.between(9, 11)).at(-1).toFixed(2), leapMisses: jumper.between(0, 10).filter((p) => p && Math.abs(p.off) > 1).length,
+      tailAfterSeek: hopped, pauseAddsNothing: idle, stampsGrow: sorted(stamps), sliderMs: Math.round(slider), thousandScoresMs: Math.round(performance.now() - t0),
     };
   });
-  check("октава прощается", [r.вровень, r.октавой_ниже, r.двумя_ниже, r.другой_певец, r.сдвиг_потом].every((x) => x >= 97), r);
-  check("фальшь видна", r.мимо_на_4 <= 10, r.мимо_на_4);
-  check("перемотка не путает точки", r.шов >= 23 && r.шов <= 27 && r.шов_по_порядку && r.метки_растут, [r.шов, r.шов_по_порядку, r.метки_растут]);
-  check("последнее слово не теряется", r.конец >= 9.97 && r.конец <= 10, r.конец);
-  check("хвост цел и при быстрой перемотке", r.хвост_при_перемотке[0] >= 4.97 && r.хвост_при_перемотке[0] <= 5 && r.хвост_при_перемотке[1] >= 12 && r.хвост_при_перемотке[1] < 12.05 && r.пауза_не_копит, [r.хвост_при_перемотке, r.пауза_не_копит]);
-  check("чистый скачок на октаву не ошибка", r.скачок_мимо === 0, r.скачок_мимо);
-  check("семь минут пения не тормозят", r.ползунок_мс < 150 && r.тысяча_оценок_мс < 50, [r.ползунок_мс, r.тысяча_оценок_мс]);
+  check("an octave is forgiven", [r.level, r.octaveBelow, r.twoBelow, r.otherSinger, r.delayLater].every((x) => x >= 97), r);
+  check("singing off is visible", r.offBy4 <= 10, r.offBy4);
+  check("seeking does not mix up the points", r.seam >= 23 && r.seam <= 27 && r.seamSorted && r.stampsGrow, [r.seam, r.seamSorted, r.stampsGrow]);
+  check("the last word is not lost", r.end >= 9.97 && r.end <= 10, r.end);
+  check("the tail is intact after a quick seek too", r.tailAfterSeek[0] >= 4.97 && r.tailAfterSeek[0] <= 5 && r.tailAfterSeek[1] >= 12 && r.tailAfterSeek[1] < 12.05 && r.pauseAddsNothing, [r.tailAfterSeek, r.pauseAddsNothing]);
+  check("a clean octave jump is not a mistake", r.leapMisses === 0, r.leapMisses);
+  check("seven minutes of singing are not slow", r.sliderMs < 150 && r.thousandScoresMs < 50, [r.sliderMs, r.thousandScoresMs]);
 }
 
 await Promise.all([singing(), speakers(), midway(), races(), cancel(), rules()]);

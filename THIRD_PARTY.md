@@ -1,18 +1,18 @@
-# Чужие библиотеки и модели
+# Third-party libraries and models
 
-В репозитории их нет: они скачиваются при установке. Условия смотрели в декабре 2026.
+They are not in this repository; they are downloaded during installation. Terms were checked in December 2026.
 
-| Что | Для чего | Лицензия |
+| What | Used for | License |
 |---|---|---|
-| pitchy, fft.js, signalsmith-stretch | высота голоса, тональность | MIT |
-| audio-separator, SwiftF0, mlx-whisper | разделение, ноты, слова | MIT |
-| faster-whisper | слова не на Mac | MIT |
-| transformers | расстановка слов | Apache 2.0 |
-| soundfile | чтение звука | BSD |
-| Whisper large-v3-turbo | модель распознавания | MIT |
-| MahmoudAshraf/mms-300m-1130-forced-aligner | модель расстановки слов | **CC BY-NC 4.0, без коммерции** |
-| model_bs_roformer_ep_317, mel_band_roformer_karaoke, model_chorus_bs_roformer | модели разделения голоса | **не выяснена** |
+| pitchy, fft.js, signalsmith-stretch | pitch detection, key change | MIT |
+| audio-separator, SwiftF0, mlx-whisper | separation, notes, lyrics | MIT |
+| faster-whisper | lyrics on computers other than Apple silicon Macs | MIT |
+| transformers | word timing | Apache 2.0 |
+| soundfile | reading audio | BSD |
+| Whisper large-v3-turbo | speech recognition model | MIT |
+| MahmoudAshraf/mms-300m-1130-forced-aligner | word timing model | **CC BY-NC 4.0, non-commercial** |
+| model_bs_roformer_ep_317, mel_band_roformer_karaoke, model_chorus_bs_roformer | vocal separation models | **not established** |
 
-До коммерческого запуска модели из последних двух строк нужно заменить или получить разрешение.
+Before any commercial use, the models in the last two rows must be replaced or licensed.
 
-Слова приходят с LRCLIB, права на них у авторов песен. Права на записи проверяет тот, кто их загружает.
+Lyrics come from LRCLIB; the rights belong to the songwriters. Whoever uploads a recording is responsible for having the rights to it.

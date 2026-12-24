@@ -1,44 +1,44 @@
-# Как подготовить песню
+# Preparing a song
 
-Коротко: поставьте uv и ffmpeg, запустите `./prepare.sh "Артист - Название.mp3"`, через несколько минут загрузите готовый `.song.zip` на сайт.
+In short: install uv and ffmpeg, run `./prepare.sh "Artist - Title.mp3"`, and upload the finished `.song.zip` a few minutes later.
 
-## Что поставить
+## What to install
 
-- [uv](https://docs.astral.sh/uv/), он сам поставит нужный Python
+- [uv](https://docs.astral.sh/uv/), which installs the right Python by itself
 - ffmpeg
 
-На Mac: `brew install uv ffmpeg`. На Windows работайте в WSL. Модели занимают несколько гигабайт и лежат в `.cache` внутри проекта.
+On a Mac: `brew install uv ffmpeg`. On Windows, work in WSL. The models take several gigabytes and live in `.cache` inside the project.
 
-## Обычная песня
+## A regular song
 
 ```bash
-./prepare.sh "Артист - Название.mp3"
+./prepare.sh "Artist - Title.mp3"
 ```
 
-Имя файла важно: из него берутся артист и название, по ним ищутся слова на [LRCLIB](https://lrclib.net). Туда уходят только артист, название и длина, сам звук остаётся на вашем компьютере. Можно передать несколько файлов сразу.
+The file name matters: the artist and title come from it and are used to find lyrics on [LRCLIB](https://lrclib.net). Only the artist, title and length are sent there; the audio stays on your computer. You can pass several files at once.
 
-Готовая песня лежит в `data/songs/<песня>/<песня>.song.zip`. Загрузите её на сайте в разделе «Песни и люди».
+The finished song is in `data/songs/<song>/<song>.song.zip`. Upload it on the site in "Songs and people".
 
-| Параметр | Зачем |
+| Option | Why |
 |---|---|
-| `--language ru` | если язык определился неверно |
-| `--duet Он,Она` | дуэт мужчины и женщины: две линии голоса |
-| `--credit "..."` | откуда запись и на каких условиях |
-| `--upload https://сайт` | сразу загрузить |
-| `--replace` | заменить песню, которая уже есть на сайте |
+| `--language en` | the language was detected wrong |
+| `--duet Him,Her` | a duet of a man and a woman: two pitch lines |
+| `--credit "..."` | where the recording comes from and on what terms |
+| `--upload https://site` | upload right away |
+| `--replace` | replace a song that is already on the site |
 
-Для `--upload` админ создаёт ключ на сайте, а вы кладёте его в переменную `SONG_TOKEN`. Ключ умеет только загружать песни. Не храните его в репозитории.
+For `--upload`, an admin creates a key on the site and you put it in the `SONG_TOKEN` variable. The key can only upload songs. Do not keep it in the repository.
 
-## Слова не те или не вовремя
+## Wrong or badly timed lyrics
 
-Положите в папку песни `lyrics.txt` (просто текст) или `lyrics.lrc` (строки со временем) и запустите ту же команду ещё раз. Свой текст важнее найденного.
+Put `lyrics.txt` (plain text) or `lyrics.lrc` (timed lines) in the song folder and run the same command again. Your text wins over the one found online.
 
-## Собрать файл без пересчёта
+## Build the file without recalculating
 
 ```bash
-python3 analyzer/pack.py data/songs/<песня>
+python3 analyzer/pack.py data/songs/<song>
 ```
 
-## Проверить перед загрузкой
+## Check before uploading
 
-Послушайте на локальной странице ([development.md](development.md)) начало, припев и конец: слова должны загораться вместе с голосом, линия - идти за певцом.
+Listen to the beginning, a chorus and the end on the local page ([development.md](development.md)). Words should light up with the voice, and the line should follow the singer.

@@ -1,29 +1,29 @@
 import { PitchDetector } from "pitchy";
 
 const MIN_HZ = 65, MAX_HZ = 1100;
-/** Насколько звук похож на ноту: ниже - шум, дыхание, шипящие. */
+/** How much the sound resembles a note: below this - noise, breathing, sibilants. */
 const MIN_CLARITY = 0.75;
-/** Тише этого (около -56 дБ) - тишина в комнате. */
+/** Quieter than this (about -56 dB) is silence in the room. */
 const MIN_LEVEL = 0.0015;
 const SHORT = 1024, LONG = 2048;
-/** Ниже этого в короткое окно помещается слишком мало периодов: верим длинному. */
+/** Below this too few periods fit in the short window: we trust the long one. */
 const LOW_HZ = 150;
 const JUMP_SEMITONES = 7;
-/** Сколько времени помним последнюю ноту, чтобы отличить скачок на октаву от новой фразы. */
+/** How long we remember the last note, to tell an octave jump from a new phrase. */
 const MEMORY_SECONDS = 0.2;
 
 export interface PitchPoint {
-  /** Время середины короткого окна по часам, в которых пришли отсчёты, секунды.
-      Длинное окно на 10 мс старше, но общая сетка важнее: время точек только растёт. */
+  /** Time of the middle of the short window on the clock the samples came with, seconds.
+      The long window is 10 ms older, but a common grid matters more: point times only increase. */
   time: number;
-  /** Высота в полутонах MIDI; null - голоса нет. */
+  /** Pitch in MIDI semitones; null - no voice. */
   midi: number | null;
 }
 
-/** Точка вместе с громкостью того же короткого окна. */
+/** A point together with the loudness of the same short window. */
 export interface HeardPoint extends PitchPoint { level: number }
 
-/** Высота одного голоса по потоку коротких блоков. */
+/** Pitch of a single voice from a stream of short blocks. */
 export class PitchTracker {
   private readonly buffer = new Float32Array(LONG);
   private readonly short = PitchDetector.forFloat32Array(SHORT);
@@ -37,7 +37,7 @@ export class PitchTracker {
     this.sampleRate = sampleRate;
   }
 
-  /** Принимает следующий блок; отдаёт точку с опозданием на один блок: он нужен, чтобы убрать щелчки. */
+  /** Takes the next block; returns a point one block late: that block is needed to remove clicks. */
   push(block: Float32Array, firstFrame: number): HeardPoint | null {
     this.buffer.copyWithin(0, block.length);
     this.buffer.set(block, LONG - block.length);
@@ -77,7 +77,7 @@ function loudness(samples: Float32Array): number {
 
 const toMidi = (hz: number) => 69 + 12 * Math.log2(hz / 440);
 
-/** Медиана трёх соседних точек; одиночная точка среди тишины - щелчок. */
+/** Median of three neighboring points; a lone point in silence is a click. */
 function smooth(before: number | null, middle: number | null, after: number | null): number | null {
   if (middle === null || (before === null && after === null)) return null;
   if (before === null || after === null) return middle;

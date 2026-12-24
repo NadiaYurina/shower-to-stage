@@ -1,4 +1,4 @@
-// База: пользователи, входы, пробы голоса, каталог песен. Один файл SQLite на том же диске, что и песни.
+// The database: users, sessions, voice tests, song catalog. One SQLite file on the same disk as the songs.
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
@@ -7,10 +7,12 @@ const DAY = 86_400_000, WEB_DAYS = 30, TOKEN_DAYS = 365;
 const COST = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const derive = promisify(scrypt);
 const digest = (text) => createHash("sha256").update(text).digest("hex");
-/** Имена сравниваем без регистра и похожих записей одной буквы: «Маша» и «маша» - один человек. */
+/** Names are compared without case or variant spellings of a letter: “Anna” and “anna” are one person. */
+/** Random ids are never reused: an old admin tab cannot hit another person after a deletion. */
+const newId = () => randomInt(1, 2 ** 47);
 export const nameKey = (name) => name.normalize("NFKC").trim().toLowerCase();
 
-// Каждый шаг выполняется один раз; новые дописывать только в конец.
+// Each step runs once; add new ones only at the end.
 const STEPS = [`
   CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE, password TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('user', 'admin')), created INTEGER NOT NULL) STRICT;
@@ -33,7 +35,7 @@ async function samePassword(password, saved) {
   const [salt, hash] = saved.split(".").map((part) => Buffer.from(part, "base64url"));
   return timingSafeEqual(await derive(password.normalize("NFKC"), salt, 32, COST), hash);
 }
-/** Без похожих знаков: такой код диктуют голосом и набирают с телефона. */
+/** No look-alike characters: people dictate this code and type it on a phone. */
 export const code = (length) => Array.from({ length }, () => "abcdefghjkmnpqrstuvwxyz23456789"[randomInt(31)]).join("");
 
 export class Store {
@@ -41,9 +43,9 @@ export class Store {
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     const { user_version: done } = this.get("PRAGMA user_version");
-    if (done > STEPS.length) throw new Error("База создана более новой версией программы");
+    if (done > STEPS.length) throw new Error("The database was created by a newer version of the program");
     STEPS.slice(done).forEach((step, i) => this.all_or_nothing(() => this.db.exec(`${step}; PRAGMA user_version = ${done + i + 1}`)));
-    // Чтобы ответ на чужое имя занимал столько же времени, сколько на своё.
+    // So that an unknown name takes as long to answer as a known one.
     this.nobody = hashPassword(randomBytes(16).toString("hex"));
   }
   get(sql, ...values) { return this.db.prepare(sql).get(...values); }
@@ -57,30 +59,37 @@ export class Store {
 
   get hasAdmin() { return Boolean(this.get("SELECT 1 FROM users WHERE role = 'admin'")); }
 
-  /** Новый пользователь или null, если имя занято. check - последняя проверка права в той же транзакции. */
+  /** The new user, or null if the name is taken. check is the final permission check inside the same transaction. */
   async addUser(name, password, role, check = () => true) {
     const hash = await hashPassword(password);
     return this.all_or_nothing(() => {
       if (!check() || this.get("SELECT 1 FROM users WHERE key = ?", nameKey(name))) return null;
-      const { lastInsertRowid } = this.run("INSERT INTO users (name, key, password, role, created) VALUES (?, ?, ?, ?, ?)", name.trim(), nameKey(name), hash, role, Date.now());
-      return { id: Number(lastInsertRowid), name: name.trim(), role };
+      const id = newId();
+      this.run("INSERT INTO users (id, name, key, password, role, created) VALUES (?, ?, ?, ?, ?, ?)", id, name.trim(), nameKey(name), hash, role, Date.now());
+      return { id, name: name.trim(), role };
     });
   }
   async checkUser(name, password) {
     const user = this.get("SELECT id, name, role, password FROM users WHERE key = ?", nameKey(name));
     const right = await samePassword(password, user?.password ?? await this.nobody);
-    return user && right ? { id: user.id, name: user.name, role: user.role } : null;
+    if (!user || !right) return null;
+    return { id: user.id, name: user.name, role: user.role, password: user.password };
   }
-  /** Меняет пароль и закрывает все прежние входы. */
-  async setPassword(id, password) {
+  /** Signs in, unless the password was changed while it was being checked. */
+  signIn(user) {
+    return this.all_or_nothing(() => (this.get("SELECT 1 FROM users WHERE id = ? AND password = ?", user.id, user.password) ? this.startSession(user.id) : null));
+  }
+  /** Changes the password and ends all previous sessions. check is the final permission check inside the same transaction. */
+  async setPassword(id, password, check = () => true) {
     const hash = await hashPassword(password);
     return this.all_or_nothing(() => {
+      if (!check()) return false;
       this.run("DELETE FROM sessions WHERE user = ?", id);
       return this.run("UPDATE users SET password = ? WHERE id = ?", hash, id).changes > 0;
     });
   }
   users() { return this.all("SELECT id, name, role, created FROM users ORDER BY key"); }
-  /** Последнего админа не разжаловать и не удалить: иначе сайтом некому управлять. */
+  /** The last admin cannot be demoted or deleted: nobody could manage the site then. */
   setRole(id, role) {
     return this.run("UPDATE users SET role = ? WHERE id = ? AND (? = 'admin' OR role = 'user' OR (SELECT count(*) FROM users WHERE role = 'admin') > 1)", role, id, role).changes > 0;
   }
@@ -88,11 +97,11 @@ export class Store {
     return this.run("DELETE FROM users WHERE id = ? AND (role = 'user' OR (SELECT count(*) FROM users WHERE role = 'admin') > 1)", id).changes > 0;
   }
 
-  /** Вход: сам ключ знает только браузер или скрипт, в базе лежит его отпечаток. */
+  /** A session: only the browser or the script knows the key, the database keeps its hash. */
   startSession(user, kind = "web") {
     const key = randomBytes(32).toString("base64url"), days = kind === "web" ? WEB_DAYS : TOKEN_DAYS;
     this.run("DELETE FROM sessions WHERE expires < ?", Date.now());
-    // Ключ для скрипта у человека один: новый заменяет прежний.
+    // A person has one script key: a new one replaces the old one.
     if (kind === "token") this.run("DELETE FROM sessions WHERE user = ? AND kind = 'token'", user);
     this.run("INSERT INTO sessions (hash, user, kind, expires) VALUES (?, ?, ?, ?)", digest(key), user, kind, Date.now() + days * DAY);
     return { key, seconds: days * 86_400 };
@@ -104,6 +113,7 @@ export class Store {
 
   addVoice(user, { low, comfort, high }) {
     this.run("INSERT INTO voices (user, low, comfort, high, created) VALUES (?, ?, ?, ?, ?)", user, low, comfort, high, Date.now());
+    this.run("DELETE FROM voices WHERE user = ? AND id NOT IN (SELECT id FROM voices WHERE user = ? ORDER BY id DESC LIMIT 100)", user, user);
   }
   voices(user) { return this.all("SELECT low, comfort, high, created FROM voices WHERE user = ? ORDER BY id DESC LIMIT 10", user); }
 
@@ -115,7 +125,7 @@ export class Store {
   }
   removeSong(slug) { return this.run("DELETE FROM songs WHERE slug = ?", slug).changes > 0; }
 
-  /** Код приглашения; fresh заменяет его, и старая ссылка перестаёт работать. */
+  /** The invitation code; fresh replaces it, and the old link stops working. */
   invite(fresh = false) {
     const saved = this.get("SELECT value FROM settings WHERE name = 'invite'")?.value;
     if (saved && !fresh) return saved;

@@ -1,7 +1,7 @@
-// Сервер целиком: входы, роли, приём песен. Поднимает его сам на ненастоящей песне.   node --test server/tests/*.test.mjs
+// The whole server: accounts, roles, song upload. Starts it on a generated song.   node --test server/tests/*.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -12,12 +12,12 @@ let server, log = "";
 const start = async (extra = {}) => {
   server = spawn("node", [join(root, "server/server.mjs")], { env: { ...process.env, PORT, DATA_DIR: data, PUBLIC_DIR: join(work, "public"), SETUP_CODE: SETUP, TRUST_PROXY: "1", ...extra } });
   server.stderr.on("data", (part) => { log += part; });
-  await new Promise((done, fail) => { server.stdout.on("data", (part) => { log += part; if (String(part).includes("Сайт на порту")) done(); }); server.once("exit", () => fail(new Error(log))); });
+  await new Promise((done, fail) => { server.stdout.on("data", (part) => { log += part; if (String(part).includes("Listening on port")) done(); }); server.once("exit", () => fail(new Error(log))); });
 };
 const stop = () => new Promise((done) => { server.removeAllListeners("exit"); server.once("exit", done); server.kill(); });
 
 let visitor = 0;
-/** Человек со своим адресом и cookie. */
+/** A person with their own address and cookie. */
 const person = () => {
   const ip = `10.0.0.${++visitor}`;
   let cookie = "";
@@ -28,13 +28,13 @@ const person = () => {
     if (set) cookie = set.split(";")[0];
     const text = await response.text();
     let json = null;
-    try { json = JSON.parse(text); } catch { /* не всё json */ }
+    try { json = JSON.parse(text); } catch { /* not everything is json */ }
     return { status: response.status, json, set, headers: response.headers };
   };
 };
 const admin = person(), user = person(), stranger = person();
 let bundle, invite;
-/** Перепаковывает песню с правкой: для испорченных файлов. */
+/** Repacks the song with a change: for damaged files. */
 const repack = (python) => {
   const out = join(work, "bad.zip");
   execFileSync("python3", ["-c", `
@@ -57,73 +57,81 @@ before(async () => {
 });
 after(async () => { await stop(); rmSync(work, { recursive: true }); });
 
-test("без входа ничего не видно, служебные файлы не отдаются", async () => {
+test("nothing is visible without signing in, internal files are not served", async () => {
   assert.deepEqual((await stranger("GET", "/api/me")).json, { user: null, setup: true, registration: "invite" });
-  for (const path of ["/api/songs", "/api/users", "/songs/demo-gudki/song.json", "/api/net"]) assert.equal((await stranger("GET", path)).status, 401, path);
+  for (const path of ["/api/songs", "/api/users", "/songs/demo-beeps/song.json", "/api/net"]) assert.equal((await stranger("GET", path)).status, 401, path);
   for (const path of ["/app.db", "/..%2fdata%2fapp.db", "/server.mjs"]) assert.equal((await stranger("GET", path)).status, 404, path);
   assert.equal((await stranger("GET", "/%")).status, 400);
   assert.equal((await stranger("GET", "/")).status, 200);
 });
 
-test("первый админ входит по коду, остальные по приглашению", async () => {
-  assert.equal((await person()("POST", "/api/register", { name: "Хитрый", password: "password1", invite: "" })).status, 403);
-  const first = await admin("POST", "/api/register", { name: "Админ", password: "password1", invite: SETUP });
+test("the first admin signs up with the code, others by invitation", async () => {
+  assert.equal((await person()("POST", "/api/register", { name: "Sly", password: "password1", invite: "" })).status, 403);
+  const first = await admin("POST", "/api/register", { name: "Admin", password: "password1", invite: SETUP });
   assert.equal(first.json.user.role, "admin");
   assert.match(first.set, /HttpOnly; SameSite=Lax/);
-  assert.equal((await person()("POST", "/api/register", { name: "Второй", password: "password1", invite: SETUP })).status, 403, "код админа одноразовый");
+  assert.equal((await person()("POST", "/api/register", { name: "Second", password: "password1", invite: SETUP })).status, 403, "the admin code works once");
   invite = (await admin("GET", "/api/invite")).json.invite;
-  const joined = await user("POST", "/api/register", { name: "Певец", password: "password2", invite }, { headers: { "x-forwarded-proto": "https" } });
+  const joined = await user("POST", "/api/register", { name: "Singer", password: "password2", invite }, { headers: { "x-forwarded-proto": "https" } });
   assert.equal(joined.json.user.role, "user");
   assert.match(joined.set, /Secure/);
-  assert.equal((await person()("POST", "/api/register", { name: " певец ", password: "password3", invite })).status, 409, "имя без учёта регистра");
-  assert.equal((await person()("POST", "/api/register", { name: "Кто", password: "мало", invite })).status, 400);
+  assert.equal((await person()("POST", "/api/register", { name: " singer ", password: "password3", invite })).status, 409, "names ignore case");
+  assert.equal((await person()("POST", "/api/register", { name: "Who", password: "short", invite })).status, 400);
 });
 
-test("одновременные регистрации не дают двух админов и двух одинаковых имён", async () => {
-  const answers = await Promise.all(Array.from({ length: 4 }, () => person()("POST", "/api/register", { name: "Двойник", password: "password1", invite })));
+test("parallel sign-ups do not create two people with one name", async () => {
+  const answers = await Promise.all(Array.from({ length: 4 }, () => person()("POST", "/api/register", { name: "Double", password: "password1", invite })));
   assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409, 409, 409]);
 });
 
-test("вход, чужой сайт и перебор", async () => {
+test("sign-in, foreign sites and guessing", async () => {
   const again = person();
-  assert.equal((await again("POST", "/api/login", { name: "ПЕВЕЦ", password: "password2" })).status, 200);
+  assert.equal((await again("POST", "/api/login", { name: "SINGER", password: "password2" })).status, 200);
   assert.equal((await again("POST", "/api/logout", {}, { origin: "https://example.com" })).status, 403);
   assert.equal((await again("POST", "/api/logout", {}, { origin: "" })).status, 403);
   assert.equal((await again("POST", "/api/logout", {})).status, 200);
   assert.equal((await again("GET", "/api/songs")).status, 401);
   const thief = person(), tries = [];
-  for (let i = 0; i < 12; i++) tries.push((await thief("POST", "/api/login", { name: "Певец", password: `mimo${i}` })).status);
+  for (let i = 0; i < 12; i++) tries.push((await thief("POST", "/api/login", { name: "Singer", password: `wrong${i}` })).status);
   assert.deepEqual([tries.filter((s) => s === 401).length, tries.filter((s) => s === 429).length], [10, 2]);
-  assert.equal((await again("POST", "/api/login", { name: "Певец", password: "password2" })).status, 200, "другим вход не закрыт");
+  assert.equal((await again("POST", "/api/login", { name: "Singer", password: "password2" })).status, 200, "others can still sign in");
 });
 
-test("обычный пользователь ничем не управляет", async () => {
-  for (const [method, path] of [["GET", "/api/users"], ["GET", "/api/invite"], ["POST", "/api/invite"], ["POST", "/api/token"], ["DELETE", "/api/songs/demo-gudki"], ["POST", "/api/users/2"], ["DELETE", "/api/users/1"], ["POST", "/api/users/1/password"]]) {
+test("one IPv6 network shares one limit, however the address is written", async () => {
+  const from = async (ip) => (await person()("POST", "/api/login", { name: "Nobody", password: "wrong" }, { headers: { "x-real-ip": ip } })).status;
+  const same = ["2001:db8::1", "2001:db8:0:0:1::", "2001:0db8::2:3:4", "2001:DB8:0:0:a:b:c:d"], seen = [];
+  for (let i = 0; i < 11; i++) seen.push(await from(same[i % same.length]));
+  assert.deepEqual([seen.filter((s) => s === 401).length, seen.at(-1)], [10, 429]);
+  assert.equal(await from("2001:db8:0:1::1"), 401, "another network");
+});
+
+test("a regular user manages nothing", async () => {
+  for (const [method, path] of [["GET", "/api/users"], ["GET", "/api/invite"], ["POST", "/api/invite"], ["POST", "/api/token"], ["DELETE", "/api/songs/demo-beeps"], ["POST", "/api/users/2"], ["DELETE", "/api/users/1"], ["POST", "/api/users/1/password"]]) {
     assert.equal((await user(method, path, method === "POST" ? { role: "admin" } : undefined)).status, 403, `${method} ${path}`);
   }
   assert.equal((await user("POST", "/api/songs", readFileSync(bundle))).status, 403);
 });
 
-test("админ загружает песню, пользователь её слушает", async () => {
+test("an admin uploads a song, a user listens to it", async () => {
   const sent = await admin("POST", "/api/songs", readFileSync(bundle));
-  assert.deepEqual([sent.status, sent.json], [201, { slug: "demo-gudki", title: "Гудки", artist: "Проверка" }]);
+  assert.deepEqual([sent.status, sent.json], [201, { slug: "demo-beeps", title: "Beeps", artist: "Demo" }]);
   const [song] = (await user("GET", "/api/songs")).json;
-  assert.deepEqual([song.slug, song.voices[0].range], ["demo-gudki", [57, 60, 64]]);
-  for (const name of ["song.json", "vocals.m4a", "instrumental.m4a"]) assert.equal((await user("GET", `/songs/demo-gudki/${name}`)).status, 200, name);
-  const { headers } = await user("GET", "/songs/demo-gudki/vocals.m4a");
-  assert.equal((await user("GET", "/songs/demo-gudki/vocals.m4a", undefined, { headers: { "if-none-match": headers.get("etag") } })).status, 304);
+  assert.deepEqual([song.slug, song.voices[0].range], ["demo-beeps", [57, 60, 64]]);
+  for (const name of ["song.json", "vocals.m4a", "instrumental.m4a"]) assert.equal((await user("GET", `/songs/demo-beeps/${name}`)).status, 200, name);
+  const { headers } = await user("GET", "/songs/demo-beeps/vocals.m4a");
+  assert.equal((await user("GET", "/songs/demo-beeps/vocals.m4a", undefined, { headers: { "if-none-match": headers.get("etag") } })).status, 304);
   assert.equal((await admin("POST", "/api/songs", readFileSync(bundle))).status, 409);
   assert.equal((await admin("POST", "/api/songs?replace=1", readFileSync(bundle))).status, 201);
 });
 
-test("испорченные файлы не принимаются и мусора не оставляют", async () => {
+test("damaged files are refused and leave nothing behind", async () => {
   const good = readFileSync(bundle), flipped = Buffer.from(good);
   flipped[Math.floor(good.length / 2)] ^= 255;
   const bad = {
-    "не zip": Buffer.from("привет".repeat(100)), "пустой": Buffer.alloc(30), "оборван": good.subarray(0, good.length - 500), "байт испорчен": flipped,
-    "со сжатием": repack("mode=zipfile.ZIP_DEFLATED"), "чужой путь": repack('f["../../app.db"]=f.pop("vocals.m4a")'), "лишний файл": repack('f["x.html"]=b"x"'),
-    "без звука": repack('del f["vocals.m4a"]'), "звук не звук": repack('f["vocals.m4a"]=b"<html>"*50'), "slug наружу": repack('song["slug"]="../x"'),
-    "старый формат": repack('song["format"]=1'), "нота-текст": repack('song["voices"][0]["pitch"][5]="x"'), "голос не найден": repack('song["lines"][0]["words"][0]["voices"]=[7]'), "нет слов": repack('song["lines"]=None'),
+    "not a zip": Buffer.from("hello".repeat(100)), "empty": Buffer.alloc(30), "cut short": good.subarray(0, good.length - 500), "one byte damaged": flipped,
+    "compressed": repack("mode=zipfile.ZIP_DEFLATED"), "path outside": repack('f["../../app.db"]=f.pop("vocals.m4a")'), "extra file": repack('f["x.html"]=b"x"'),
+    "no audio": repack('del f["vocals.m4a"]'), "audio is not audio": repack('f["vocals.m4a"]=b"<html>"*50'), "slug outside": repack('song["slug"]="../x"'),
+    "old format": repack('song["format"]=1'), "note is text": repack('song["voices"][0]["pitch"][5]="x"'), "unknown voice": repack('song["lines"][0]["words"][0]["voices"]=[7]'), "audio cut short": repack('f["vocals.m4a"]=f["vocals.m4a"][:-900]'), "no lines": repack('song["lines"]=None'),
   };
   for (const [name, body] of Object.entries(bad)) {
     const { status, json } = await admin("POST", "/api/songs?replace=1", body);
@@ -131,19 +139,20 @@ test("испорченные файлы не принимаются и мусо�
     assert.ok(json.error.length > 5, name);
   }
   assert.deepEqual(readdirSync(join(data, "tmp")), []);
-  assert.equal((await user("GET", "/songs/demo-gudki/song.json")).status, 200, "прежняя песня цела");
+  assert.equal((await user("GET", "/songs/demo-beeps/song.json")).status, 200, "the previous song is intact");
 });
 
-test("ключ скрипта загружает песни и больше ничего", async () => {
+test("a script key uploads songs and nothing else", async () => {
   const { token } = (await admin("POST", "/api/token", {})).json, key = { headers: { authorization: `Bearer ${token}` }, origin: "" }, script = person();
   assert.equal((await script("GET", "/api/users", undefined, key)).status, 403);
   assert.equal((await script("POST", "/api/invite", {}, key)).status, 403);
-  const run = (...args) => { try { return execFileSync("python3", [join(root, "analyzer/pack.py"), join(work, "demo-gudki"), "--upload", site, ...args], { env: { ...process.env, SONG_TOKEN: token }, stdio: "pipe" }).toString(); } catch (error) { return String(error.stderr); } };
-  assert.match(run(), /уже есть в каталоге.*--replace/);
-  assert.match(run("--replace"), /на сайте/);
+  assert.equal((await script("GET", "/songs/demo-beeps/song.json", undefined, key)).status, 401);
+  const run = (...args) => { try { return execFileSync("python3", [join(root, "analyzer/pack.py"), join(work, "demo-beeps"), "--upload", site, ...args], { env: { ...process.env, SONG_TOKEN: token }, stdio: "pipe" }).toString(); } catch (error) { return String(error.stderr); } };
+  assert.match(run(), /already in the catalog.*--replace/);
+  assert.match(run("--replace"), /uploaded/);
 });
 
-test("проба голоса хранится у своего человека", async () => {
+test("a voice test is stored for its own person", async () => {
   assert.equal((await user("POST", "/api/me/voice", { low: 43, comfort: 48, high: 65 })).status, 201);
   assert.equal((await user("POST", "/api/me/voice", { low: 42, comfort: 48, high: 67 })).json.voices.length, 2);
   assert.equal((await user("POST", "/api/me/voice", { low: 60, comfort: 48, high: 67 })).status, 400);
@@ -151,39 +160,65 @@ test("проба голоса хранится у своего человека"
   assert.equal((await admin("GET", "/api/me")).json.user.voices.length, 0);
 });
 
-test("роли, пароли и последний админ", async () => {
+test("roles, passwords and the last admin", async () => {
   const people = (await admin("GET", "/api/users")).json, id = (name) => people.find((p) => p.name === name).id;
   assert.ok(people.every((p) => !("password" in p)));
-  assert.equal((await admin("POST", `/api/users/${id("Админ")}`, { role: "user" })).status, 409);
-  assert.equal((await admin("DELETE", `/api/users/${id("Админ")}`)).status, 409);
-  assert.equal((await admin("POST", `/api/users/${id("Певец")}`, { role: "admin" })).status, 200);
-  assert.equal((await user("GET", "/api/users")).status, 200, "новая роль действует сразу");
-  assert.equal((await admin("POST", `/api/users/${id("Певец")}`, { role: "user" })).status, 200);
-  const { password } = (await admin("POST", `/api/users/${id("Певец")}/password`, {})).json;
-  assert.equal((await user("GET", "/api/songs")).status, 401, "прежний вход закрыт");
-  assert.equal((await user("POST", "/api/login", { name: "Певец", password })).status, 200);
-  assert.equal((await user("POST", "/api/me/password", { old: "mimo", password: "password9" })).status, 400);
+  assert.equal((await admin("POST", `/api/users/${id("Admin")}`, { role: "user" })).status, 409);
+  assert.equal((await admin("DELETE", `/api/users/${id("Admin")}`)).status, 409);
+  assert.equal((await admin("POST", `/api/users/${id("Singer")}`, { role: "admin" })).status, 200);
+  assert.equal((await user("GET", "/api/users")).status, 200, "the new role works at once");
+  assert.equal((await admin("POST", `/api/users/${id("Singer")}`, { role: "user" })).status, 200);
+  const { password } = (await admin("POST", `/api/users/${id("Singer")}/password`, {})).json;
+  assert.equal((await user("GET", "/api/songs")).status, 401, "the previous session is closed");
+  assert.equal((await user("POST", "/api/login", { name: "Singer", password })).status, 200);
+  assert.equal((await user("POST", "/api/me/password", { old: "wrong", password: "password9" })).status, 400);
   assert.equal((await user("POST", "/api/me/password", { old: password, password: "password9" })).status, 200);
   assert.equal((await user("GET", "/api/songs")).status, 200);
-  assert.equal((await admin("DELETE", `/api/users/${id("Двойник")}`)).status, 200);
+  assert.equal((await admin("DELETE", `/api/users/${id("Double")}`)).status, 200);
   const old = invite;
   invite = (await admin("POST", "/api/invite", {})).json.invite;
-  assert.equal((await person()("POST", "/api/register", { name: "Опоздал", password: "password1", invite: old })).status, 403);
+  assert.equal((await person()("POST", "/api/register", { name: "Late", password: "password1", invite: old })).status, 403);
 });
 
-test("после перезапуска всё на месте, скопированная на диск песня появляется сама", async () => {
+test("losing the role stops an upload that has already started", async () => {
+  const boss = person(), { user: { id } } = (await boss("POST", "/api/register", { name: "Boss", password: "password1", invite })).json;
+  await admin("POST", `/api/users/${id}`, { role: "admin" });
+  const { token } = (await boss("POST", "/api/token", {})).json, file = readFileSync(bundle);
+  const slow = new ReadableStream({ async start(out) { out.enqueue(file.subarray(0, 5000)); await new Promise((done) => setTimeout(done, 300)); out.enqueue(file.subarray(5000)); out.close(); } });
+  const sending = fetch(`${site}/api/songs?replace=1`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: slow, duplex: "half" });
+  await new Promise((done) => setTimeout(done, 100));
+  assert.equal((await admin("POST", `/api/users/${id}`, { role: "user" })).status, 200);
+  assert.equal((await sending).status, 403);
+});
+
+test("an interrupted replacement gives the previous song back", async () => {
   await stop();
-  cpSync(join(data, "songs/demo-gudki"), join(data, "songs/vtoraya"), { recursive: true });
-  cpSync(join(data, "songs/demo-gudki/song.json"), join(data, "songs/polovina/song.json"));
-  symlinkSync("/etc/hosts", join(data, "songs/vtoraya/x.json"));
-  writeFileSync(join(data, "tmp/ostatok.zip"), "x");
+  renameSync(join(data, "songs/demo-beeps"), join(data, "songs/.old-demo-beeps"));
+  await start();
+  assert.deepEqual((await user("GET", "/api/songs")).json.map((s) => s.slug), ["demo-beeps"]);
+  assert.deepEqual(readdirSync(join(data, "songs")), ["demo-beeps"]);
+  // Stopped while the new version was half there.
+  await stop();
+  renameSync(join(data, "songs/demo-beeps"), join(data, "songs/.old-demo-beeps"));
+  cpSync(join(data, "songs/.old-demo-beeps/song.json"), join(data, "songs/demo-beeps/song.json"));
+  await start();
+  assert.equal((await user("GET", "/songs/demo-beeps/vocals.m4a")).status, 200);
+  assert.deepEqual(readdirSync(join(data, "songs")), ["demo-beeps"]);
+});
+
+test("everything survives a restart, a song copied to the disk appears by itself", async () => {
+  await stop();
+  cpSync(join(data, "songs/demo-beeps"), join(data, "songs/second"), { recursive: true });
+  cpSync(join(data, "songs/demo-beeps/song.json"), join(data, "songs/half/song.json"));
+  symlinkSync("/etc/hosts", join(data, "songs/second/x.json"));
+  writeFileSync(join(data, "tmp/leftover.zip"), "x");
   await start({ REGISTRATION: "open" });
-  assert.deepEqual((await user("GET", "/api/songs")).json.map((s) => s.slug), ["demo-gudki", "vtoraya"]);
+  assert.deepEqual((await user("GET", "/api/songs")).json.map((s) => s.slug), ["demo-beeps", "second"]);
   assert.equal((await user("GET", "/api/me")).json.user.voices.length, 2);
-  assert.equal(existsSync(join(data, "tmp/ostatok.zip")), false);
-  assert.equal((await user("GET", "/songs/vtoraya/x.json")).status, 404);
-  assert.equal((await person()("POST", "/api/register", { name: "Прохожий", password: "password1" })).status, 200, "открытая регистрация");
-  assert.equal((await admin("DELETE", "/api/songs/vtoraya")).status, 200);
-  assert.equal(existsSync(join(data, "songs/vtoraya")), false);
+  assert.equal(existsSync(join(data, "tmp/leftover.zip")), false);
+  assert.equal((await user("GET", "/songs/second/x.json")).status, 404);
+  assert.equal((await person()("POST", "/api/register", { name: "Passerby", password: "password1" })).status, 200, "open sign-up");
+  assert.equal((await admin("DELETE", "/api/songs/second")).status, 200);
+  assert.equal(existsSync(join(data, "songs/second")), false);
   assert.ok(!log.includes("Error:"), log);
 });

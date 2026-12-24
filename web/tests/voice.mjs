@@ -1,17 +1,18 @@
-// Проверка голоса на странице: поём генератором, получаем диапазон, тип и песни.   (нужен npm run dev -- --port 5178)
+// The voice test on the page: we sing with an oscillator and get the range, the type and songs.   (needs npm run dev -- --port 5178)
 // node tests/voice.mjs [webkit|chromium]
 import * as playwright from "playwright";
+import { noteName } from "../src/song.ts";
 import { catalogReady } from "./open-song.mjs";
 const browser = await playwright[process.argv[2] ?? "webkit"].launch(), page = await browser.newPage({ viewport: { width: 1512, height: 860 } }), results = [];
-const check = (name, ok, details = "") => { results.push(ok); console.log(ok ? "ОК " : "НЕТ", name, details); };
-page.on("pageerror", (e) => check("ошибка страницы", false, e.message));
+const check = (name, ok, details = "") => { results.push(ok); console.log(ok ? "OK  " : "FAIL", name, details); };
+page.on("pageerror", (e) => check("page error", false, e.message));
 await page.addInitScript(() => {
   window.streams = [];
   const Real = AudioContext;
   let ctx, tone, gain;
   window.AudioContext = class extends Real { constructor(...a) { super(...a); ctx = this; } };
   MediaDevices.prototype.getUserMedia = async () => {
-    if (window.denyMic) throw new DOMException("нет", "NotAllowedError");
+    if (window.denyMic) throw new DOMException("denied", "NotAllowedError");
     const sink = ctx.createMediaStreamDestination();
     tone = new OscillatorNode(ctx, { type: "sawtooth" });
     gain = new GainNode(ctx, { gain: 0 });
@@ -34,6 +35,11 @@ await page.addInitScript(() => {
 const shot = (name) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null);
 const step = () => page.textContent("#voice-step"), live = () => page.evaluate(() => window.streams.filter((s) => s.getTracks().some((t) => t.readyState === "live")).length);
 const sing = (...args) => page.evaluate((args) => window.sing(...args), args);
+// The dev server remembers past tests until it restarts: the first load must look like a person without any.
+await page.route("**/api/me", async (route) => {
+  const response = await route.fetch(), me = await response.json();
+  await route.fulfill({ response, json: { ...me, user: { ...me.user, voices: [] } } });
+}, { times: 1 });
 await page.goto(process.env.PAGE ?? "http://localhost:5178/");
 await catalogReady(page);
 await shot("v0-home");
@@ -41,44 +47,44 @@ await page.click("#voice-open", { delay: 100 });
 await page.evaluate(() => { window.denyMic = true; });
 await page.click("#voice-next", { delay: 100 });
 await page.waitForTimeout(300);
-check("отказ в доступе объяснён", (await page.textContent("#voice-hint")).startsWith("Нет доступа"));
+check("denied access is explained", (await page.textContent("#voice-hint")).startsWith("No access"));
 await page.evaluate(() => { window.denyMic = false; });
 await page.click("#voice-next", { delay: 100 });
 await page.waitForFunction(() => document.getElementById("voice-step").textContent.startsWith("1"));
 await sing(48, 48, 2.2);
-check("удобная нота услышана, дальше само", (await step()).startsWith("2"), await step());
+check("the comfortable note is heard, then it moves on by itself", (await step()).startsWith("2"), await step());
 await page.click("#voice-next", { delay: 100 });
-check("без спуска дальше не пускает", (await step()).startsWith("2") && (await page.textContent("#voice-hint")).startsWith("Не услышал"));
+check("does not go on without a descent", (await step()).startsWith("2") && (await page.textContent("#voice-hint")).startsWith("I heard no notes below"));
 await sing(48, 42, 3.5);
 await shot("v1-down");
 await page.click("#voice-next", { delay: 100 });
 await sing(48, 66, 7);
 await page.click("#voice-next", { delay: 100 });
 const saved = await page.evaluate(async () => (await (await fetch("/api/me")).json()).user.voices[0]);
-check("диапазон верный", saved && Math.abs(saved.low - 42) <= 1 && saved.comfort === 48 && Math.abs(saved.high - 66) <= 1, JSON.stringify(saved));
-check("тип и объяснение", (await page.textContent("#voice-result h2")).includes("баритон") && (await page.textContent("#voice-result")).includes("большой октавы"), await page.textContent("#voice-result"));
-check("клавиши закрашены", (await page.locator("#piano .mine").count()) === saved.high - saved.low + 1);
-check("микрофон отпущен", (await live()) === 0);
+check("the range is right", saved && Math.abs(saved.low - 42) <= 1 && saved.comfort === 48 && Math.abs(saved.high - 66) <= 1, JSON.stringify(saved));
+check("the type and the explanation", (await page.textContent("#voice-result h2")).includes("baritone") && (await page.textContent("#voice-result")).includes(`from ${noteName(saved.low)} to ${noteName(saved.high)}`), await page.textContent("#voice-result"));
+check("the keys are painted", (await page.locator("#piano .mine").count()) === saved.high - saved.low + 1);
+check("the microphone is released", (await live()) === 0);
 await shot("v2-result");
 const cards = await page.locator("#voice-songs a").evaluateAll((all) => all.map((a) => [a.hash.slice(1), a.querySelector("em").textContent]));
 const moved = cards.find(([, tip]) => /[+−]\d/.test(tip));
-check("песни подобраны", cards.length > 0 && Boolean(moved), `${cards.length}, ${moved}`);
+check("songs are matched", cards.length > 0 && Boolean(moved), `${cards.length}, ${moved}`);
 await page.click(`#voice-songs a[href="#${moved[0]}"]`);
 await page.waitForFunction(() => !document.getElementById("play").disabled);
-check("песня открылась сразу в нужной тональности", moved[1].includes(await page.textContent("#key-value")), await page.textContent("#key-value"));
+check("the song opened right in the needed key", moved[1].includes(await page.textContent("#key-value")), await page.textContent("#key-value"));
 await page.click("#back", { delay: 100 });
-check("на главной виден голос", (await page.textContent("#voice-title")).includes("ближе всего баритон"), await page.textContent("#voice-title"));
+check("the home page shows the voice", (await page.textContent("#voice-title")).includes("closest to baritone"), await page.textContent("#voice-title"));
 await page.reload();
 await catalogReady(page);
 await page.click("#voice-open", { delay: 100 });
-check("после перезагрузки результат на месте", (await page.locator("#voice-songs a").count()) === cards.length);
+check("the result is kept after a reload", (await page.locator("#voice-songs a").count()) === cards.length);
 await page.click("#voice-repeat", { delay: 100 });
 await page.waitForFunction(() => document.getElementById("voice-step").textContent.startsWith("1"));
 await sing(48, 48, 2.2);
 await page.click("#voice .back", { delay: 100 });
 await page.waitForSelector("#search", { state: "visible" });
-check("ушли в каталог - микрофон выключен", (await live()) === 0 && (await page.isVisible("#search")));
-// Старый запуск завис на включении звука; его поздний ответ не трогает новую проверку.
+check("left for the catalog - the microphone is off", (await live()) === 0 && (await page.isVisible("#search")));
+// An old start hung while turning the sound on; its late reply does not touch the new test.
 await page.evaluate(() => {
   const resume = AudioContext.prototype.resume;
   let count = 0;
@@ -88,14 +94,14 @@ await page.evaluate(() => {
 await page.click("#voice-open", { delay: 100 });
 await page.click("#voice-repeat", { delay: 100 });
 await page.waitForFunction(() => window.late.length === 1);
-check("подключение можно отменить", (await page.textContent("#voice-next")) === "Отмена");
+check("connecting can be cancelled", (await page.textContent("#voice-next")) === "Cancel");
 await page.click("#voice-next", { delay: 100 });
-check("отмена отпустила микрофон", (await live()) === 0 && (await page.isVisible("#voice-result")));
+check("cancelling released the microphone", (await live()) === 0 && (await page.isVisible("#voice-result")));
 await page.click("#voice-repeat", { delay: 100 });
 await page.waitForFunction(() => document.getElementById("voice-step").textContent.startsWith("1"));
 await sing(48, 48, 2.2);
 await page.evaluate(() => window.late[0]());
 await page.waitForTimeout(200);
-check("старый запуск не сбил шаг", (await step()).startsWith("2"), await step());
+check("the old start did not disturb the step", (await step()).startsWith("2"), await step());
 await browser.close();
 process.exit(results.every(Boolean) ? 0 : 1);

@@ -1,6 +1,6 @@
-// Собирает микрофон и музыку, которую играет страница, в блоки за один и тот же отрезок времени.
-// Номер первого отсчёта нужен для точного времени: сообщение может прийти позже, чем звук прозвучал.
-const BLOCK = 512; // как в echo.ts
+// Collects the microphone and the music the page plays into blocks covering the same stretch of time.
+// The number of the first sample is needed for exact time: the message may arrive later than the sound was heard.
+const BLOCK = 512; // as in echo.ts
 
 class Capture extends AudioWorkletProcessor {
   constructor() {

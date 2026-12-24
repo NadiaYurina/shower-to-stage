@@ -2,7 +2,7 @@ services:
   karaoke:
     build: .
     restart: unless-stopped
-    # Микрофон браузер даёт только на localhost или по https. Для друзей поставьте впереди https: docs/deploy.md.
+    # Browsers allow the microphone only on localhost or over https. For friends, put https in front: docs/deploy.md.
     ports: ["127.0.0.1:${PORT:-3000}:3000"]
     environment:
       REGISTRATION: ${REGISTRATION:-invite}

@@ -1,15 +1,15 @@
 ---
 name: add-song
-description: Подготовить песню из mp3 и загрузить на сайт караоке. Вызывать на «добавь песню», «разбери mp3», «залей песню на сайт», "add a song".
+description: Prepare a song from an mp3 and upload it to the karaoke site. Use for "add a song", "prepare this mp3", "upload the song to the site".
 ---
 
-# Добавить песню
+# Add a song
 
-Подробности и параметры: `docs/songs.md`.
+Details and options: `docs/songs.md`.
 
-1. Проверь имя файла: `Артист - Название.mp3`. Неясно, кто поёт, - спроси. Файл пользователя не переименовывай, сделай копию в `.cache/`.
-2. Дуэт мужчины и женщины - добавь `--duet Он,Она`. Язык известен - `--language`.
-3. Запусти в фоне: `./prepare.sh "файл.mp3"`. Это минуты; песни идут по одной.
-4. Проверь `data/songs/<песня>/song.json`: откуда слова (`lyrics`), сколько строк, нет ли длинных пустых мест там, где поют. Слова не подошли - предложи пользователю положить `lyrics.lrc` или `lyrics.txt` и запусти ещё раз.
-5. Загружай, только если пользователь попросил и назвал сайт: `python3 analyzer/pack.py data/songs/<песня> --upload https://сайт`. Ключ берётся из `SONG_TOKEN`; нет его - попроси пользователя задать самому, в чат не бери. `--replace` - только после согласия заменить песню.
-6. Скажи, что готово, где файл и что стоит проверить на слух. Текст песни не печатай.
+1. Check the file name: `Artist - Title.mp3`. If it is unclear who sings, ask. Do not rename the user's file; make a copy in `.cache/`.
+2. For a duet of a man and a woman add `--duet Him,Her`. If the language is known, add `--language`.
+3. Run in the background: `./prepare.sh "file.mp3"`. It takes minutes; songs go one at a time.
+4. Check `data/songs/<song>/song.json`: where the lyrics come from (`lyrics`), how many lines there are, and whether there are long gaps where someone sings. If the lyrics are wrong, suggest that the user adds `lyrics.lrc` or `lyrics.txt`, then run again.
+5. Upload only if the user asked and named the site: `python3 analyzer/pack.py data/songs/<song> --upload https://site`. The key comes from `SONG_TOKEN`; if it is missing, ask the user to set it themselves and never take it in the chat. Use `--replace` only after the user agrees to replace the song.
+6. Say what is ready, where the file is and what to check by ear. Do not print the lyrics.

@@ -5,14 +5,14 @@ import { PitchTracker, type HeardPoint } from "./pitch";
 import type { SoundBlock } from "./recorder";
 
 const REASONS: Record<string, string> = {
-  NotAllowedError: "Нет доступа к микрофону. Разрешите его для этой страницы в настройках браузера.",
-  NotFoundError: "Микрофон не найден. Подключите его и попробуйте ещё раз.",
-  NotReadableError: "Микрофон занят другой программой.",
+  NotAllowedError: "No access to the microphone. Allow it for this page in the browser settings.",
+  NotFoundError: "No microphone found. Connect one and try again.",
+  NotReadableError: "The microphone is used by another program.",
 };
 
 const release = (stream: MediaStream) => { for (const track of stream.getTracks()) track.stop(); };
 
-/** Микрофон на часах того же AudioContext, что и песня. */
+/** Microphone on the clock of the same AudioContext as the song. */
 export class Mic {
   state: "off" | "pending" | "on" = "off";
   private stream: MediaStream | null = null;
@@ -23,10 +23,10 @@ export class Mic {
   private nextFrame = 0;
   private cancelMusic = true;
   private tracker: PitchTracker | null = null;
-  /** Растёт при каждом start и stop: по нему запоздалое разрешение узнаёт, что оно уже не нужно. */
+  /** Grows on every start and stop: a late permission uses it to learn that it is no longer needed. */
   private request = 0;
 
-  /** Каждый услышанный блок: голос уже без музыки и то, что в этот миг играла страница. */
+  /** Every block heard: the voice already without the music, and what the page was playing at that moment. */
   onSound: (block: SoundBlock) => void = () => {};
 
   private readonly ctx: AudioContext;
@@ -34,7 +34,7 @@ export class Mic {
   private readonly onPitch: (point: HeardPoint) => void;
   private readonly onEnd: () => void;
 
-  /** music - то, что играет страница: её вычитаем из микрофона. onEnd зовётся, если микрофон отключился сам. */
+  /** music - what the page plays: we subtract it from the microphone. onEnd is called if the microphone disconnected by itself. */
   constructor(ctx: AudioContext, music: AudioNode, onPitch: (point: HeardPoint) => void, onEnd: () => void) {
     this.ctx = ctx;
     this.music = music;
@@ -42,38 +42,38 @@ export class Mic {
     this.onEnd = onEnd;
   }
 
-  /** Сколько звук идёт от микрофона до нас; браузер знает это не всегда. */
+  /** How long the sound takes to get from the microphone to us; the browser does not always know. */
   get delay(): number {
     const settings = this.stream?.getAudioTracks()[0]?.getSettings() as { latency?: number } | undefined;
     return settings?.latency || 0.01;
   }
 
-  /** Измеренный путь от программы через динамики обратно в программу; null - музыки в микрофоне не слышно. */
+  /** Measured path from the program through the speakers back to the program; null - no music heard in the microphone. */
   get measuredDelay(): number | null {
     return this.cancelMusic ? this.meter?.delay ?? null : null;
   }
 
-  /** Как идёт вычитание музыки, для журнала. */
+  /** How the music subtraction is going, for the log. */
   snapshot(): object {
     const settings = this.stream?.getAudioTracks()[0]?.getSettings();
     return { level: this.level, benefit: this.canceller?.benefit, delay: this.meter?.delay, ...this.meter?.latest, cancel: this.cancelMusic, processed: this.processed, rate: settings?.sampleRate };
   }
 
-  /** Обработка для звонков портит пение; true, если браузер её не отключил. */
+  /** Call processing spoils singing; true if the browser did not turn it off. */
   get processed(): boolean {
     const settings = this.stream?.getAudioTracks()[0]?.getSettings();
     return Boolean(settings?.echoCancellation || settings?.noiseSuppression);
   }
 
-  /** Возвращает false, если за время ожидания микрофон успели выключить. */
+  /** Returns false if the microphone was turned off while waiting. */
   async start(): Promise<boolean> {
     if (this.state !== "off") return false;
-    if (!navigator.mediaDevices) throw new Error("Браузер даёт микрофон только страницам с https или localhost.");
+    if (!navigator.mediaDevices) throw new Error("Browsers allow the microphone only on https or localhost pages.");
     const request = ++this.request;
     this.state = "pending";
     let stream: MediaStream | null = null;
     try {
-      // Песню может остановить отказ в звуке, но об этом скажет кнопка «Играть».
+      // A sound failure may stop the song, but the "Play" button will report that.
       this.ctx.resume().catch(() => {});
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
@@ -82,7 +82,7 @@ export class Mic {
         release(stream);
         return false;
       }
-      // С этого мига микрофон включён, и stop() обязан его видеть, даже если модуль ещё грузится.
+      // From this moment the microphone is on, and stop() must see it even if the module is still loading.
       this.stream = stream;
       await this.ctx.audioWorklet.addModule(workletUrl);
       if (request !== this.request) return false;
@@ -93,16 +93,16 @@ export class Mic {
       if (stream) release(stream);
       if (request !== this.request) return false;
       this.stop();
-      throw new Error(REASONS[(error as Error).name] ?? `Микрофон не включился: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(REASONS[(error as Error).name] ?? `The microphone did not start: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
   private connect(stream: MediaStream, request: number): void {
     const track = stream.getAudioTracks()[0];
-    if (track?.readyState !== "live") throw new Error("он отключился");
+    if (track?.readyState !== "live") throw new Error("it was disconnected");
     const source = this.ctx.createMediaStreamSource(stream);
     const capture = new AudioWorkletNode(this.ctx, "capture", { numberOfInputs: 2, channelCount: 2, channelCountMode: "explicit" });
-    // Без пути к выходу браузер может не запускать узел; громкость ноль, себя певец не слышит.
+    // Without a path to the output the browser may not run the node; the volume is zero, so the singer does not hear themselves.
     const silent = this.ctx.createGain();
     silent.gain.value = 0;
     source.connect(capture).connect(silent).connect(this.ctx.destination);
@@ -112,19 +112,19 @@ export class Mic {
     capture.port.onmessage = ({ data }: MessageEvent<{ mic: Float32Array; left: Float32Array; right: Float32Array; firstFrame: number }>) => {
       if (request !== this.request) return;
       this.level = Math.hypot(...data.mic) / Math.sqrt(data.mic.length);
-      // Звук прервался: прошлые блоки больше не соседи новым, модель комнаты строим заново.
+      // The sound was interrupted: past blocks are no longer adjacent to the new ones, so we build the room model again.
       if (this.nextFrame && data.firstFrame !== this.nextFrame) this.reset();
       this.nextFrame = data.firstFrame + data.mic.length;
       const canceller = this.canceller!, meter = this.meter!;
       let clean = data.mic;
       if (this.cancelMusic) {
-        // С микрофоном страница играет в моно: из динамиков звучит именно эта смесь.
+        // With the microphone on the page plays in mono: the speakers play exactly this mix.
         const music = data.left.map((v, i) => (v + data.right[i]!) / 2);
         meter.push(data.mic, music);
         clean = canceller.process(data.mic, music, meter.leaks);
       }
       this.onSound({ voice: clean, left: data.left, right: data.right, firstFrame: data.firstFrame });
-      // Получив этот блок, страница могла выключить микрофон.
+      // On receiving this block the page may have turned the microphone off.
       const point = this.tracker?.push(clean, data.firstFrame);
       if (point) this.onPitch(point);
     };
@@ -135,13 +135,13 @@ export class Mic {
     });
   }
 
-  /** Вычитать ли музыку страницы; в наушниках можно выключить. Пока было выключено, модель комнаты устарела. */
+  /** Whether to subtract the page's music; can be turned off with headphones. While it was off, the room model went stale. */
   setCancel(on: boolean): void {
     if (on && !this.cancelMusic && this.canceller) this.reset();
     this.cancelMusic = on;
   }
 
-  /** Начинает слушать с чистого листа. */
+  /** Starts listening from a clean slate. */
   private reset(): void {
     this.tracker = new PitchTracker(this.ctx.sampleRate);
     this.canceller = new EchoCanceller(this.ctx.sampleRate);

@@ -1,5 +1,5 @@
-// Живой определитель высоты на настоящем пении: сравнение с линией, которую построил анализатор.
-// node tests/pitch.mjs   (нужны разобранные песни в data/songs и ffmpeg)
+// The live pitch detector on real singing, compared with the line built by the analyzer.
+// node tests/pitch.mjs   (needs analyzed songs in data/songs and ffmpeg)
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { PitchTracker } from "../src/pitch.ts";
@@ -32,7 +32,7 @@ for (const [slug, stem, n] of cases) {
   const spent = performance.now() - started;
   errors.sort((a, b) => a - b);
   const near = errors.filter((e) => e <= 1).length / errors.length;
-  console.log(`${song.voices[n].name}: услышал ${(100 * heard / sung).toFixed(0)}% пения, в пределах полутона ${(100 * near).toFixed(1)}%, медиана ${(100 * at(errors, 0.5)).toFixed(0)} центов, p95 ${(100 * at(errors, 0.95)).toFixed(0)}, срывов на октаву ${(100 * octave / heard).toFixed(2)}%, лишнего ${(extra * BLOCK / RATE).toFixed(0)} с, счёт ${(100 * spent / (audio.length / RATE * 1000)).toFixed(1)}% времени`);
+  console.log(`${song.voices[n].name}: heard ${(100 * heard / sung).toFixed(0)}% of the singing, within a semitone ${(100 * near).toFixed(1)}%, median ${(100 * at(errors, 0.5)).toFixed(0)} cents, p95 ${(100 * at(errors, 0.95)).toFixed(0)}, octave errors ${(100 * octave / heard).toFixed(2)}%, extra ${(extra * BLOCK / RATE).toFixed(0)} s, computing ${(100 * spent / (audio.length / RATE * 1000)).toFixed(1)}% of real time`);
   if (near < 0.9 || heard / sung < 0.85) failed = true;
 }
 process.exit(failed ? 1 : 0);

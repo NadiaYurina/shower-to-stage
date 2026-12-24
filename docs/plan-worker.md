@@ -1,15 +1,15 @@
-# План: обработка mp3 на сервере
+# Plan: preparing mp3 files on the server
 
-Этого ещё нет. Сейчас песню готовят на своём компьютере и загружают готовой.
+This does not exist yet. For now, songs are prepared on your own computer and uploaded ready to use.
 
-Задача: админ загружает mp3 на сайте, песня готовится сама, а мощная машина работает только во время обработки.
+The goal: an admin uploads an mp3 on the site, the song is prepared automatically, and a powerful machine runs only while it is needed.
 
-1. Сервер сохраняет mp3 на диск и заводит задание в SQLite: `ждёт`, `в работе`, `готово`, `ошибка`.
-2. Сервер запускает воркер через сменный модуль: локальный контейнер или хостинг с видеокартой и оплатой по секундам.
-3. Воркер - образ с `analyzer/`. По одноразовому ключу он забирает mp3, раз в минуту сообщает этап, отправляет готовый `.song.zip` и выключается.
-4. Сервер проверяет файл тем же кодом, что и ручную загрузку, и удаляет mp3.
-5. Молчит 10 минут - сервер останавливает воркер и пробует ещё раз, потом показывает ошибку. Есть предел времени и числа заданий в день, чтобы не получить большой счёт.
+1. The server saves the mp3 to disk and creates a job in SQLite: `waiting`, `running`, `done` or `failed`.
+2. The server starts a worker through a replaceable module: a local container, or a GPU host billed by the second.
+3. The worker is an image with `analyzer/`. With a one-time key it fetches the mp3, reports its stage every minute, sends back the `.song.zip` and shuts down.
+4. The server checks the file with the same code as a manual upload and deletes the mp3.
+5. If the worker is silent for 10 minutes, the server stops it and tries once more, then shows an error. Limits on time and on jobs per day prevent a large bill.
 
-Уже готово: формат песни, проверка файла, ключ только на загрузку, распознавание слов не только на Mac.
+Already in place: the song format, the file check, an upload-only key, and speech recognition that is not limited to Macs.
 
-До начала решить: где запускать воркер и сколько стоит песня; где хранить модели, чтобы не скачивать каждый раз; какими моделями заменить те, у которых неподходящая лицензия ([THIRD_PARTY.md](../THIRD_PARTY.md)).
+To decide first: where to run the worker and what a song costs; where to keep the models so they are not downloaded every time; what to use instead of models with unsuitable licenses ([THIRD_PARTY.md](../THIRD_PARTY.md)).

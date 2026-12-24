@@ -1,31 +1,31 @@
 export interface Word {
   text: string; start: number; end: number;
-  /** Номера голосов, которые поют слово. */
+  /** Numbers of the voices that sing the word. */
   voices: number[];
 }
 export interface Note { start: number; end: number; midi: number; sure: boolean }
 export interface Voice {
   name: string;
-  /** Высота голоса в полутонах MIDI на каждый кадр; null - голоса нет. */
+  /** Voice pitch in MIDI semitones for each frame; null - no voice. */
   pitch: (number | null)[];
-  /** 1 - высота по дорожке самого певца, 0 - по всему вокалу, там может быть бэк-вокал. */
+  /** 1 - pitch from the singer's own track, 0 - from all the vocals, which may include backing vocals. */
   sure: (0 | 1)[];
   notes: Note[];
 }
-/** Растёт вместе с FORMAT в analyzer/analyze.py, когда меняется устройство song.json. */
+/** Grows together with FORMAT in analyzer/analyze.py when the structure of song.json changes. */
 export const SONG_FORMAT = 2;
 export interface Song {
   format: number;
   title: string; artist: string; credit: string; language: string; duration: number;
-  /** Шаг между кадрами pitch и время первого кадра, секунды. */
+  /** Step between pitch frames and the time of the first frame, seconds. */
   frame: number; firstFrame: number;
-  /** Расширение звука: на сайте лежат сжатые m4a, при разработке исходные flac. */
+  /** Audio file extension: the site has compressed m4a, development has the source flac. */
   audio?: string;
   voices: Voice[];
   lines: { words: Word[] }[];
 }
 
-/** Тональность меняем не дальше шести полутонов: та же нота есть в другую сторону. */
+/** We change the key by at most six semitones: the same note exists in the other direction. */
 export const MAX_KEY = 6;
 
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
@@ -33,7 +33,7 @@ export const noteName = (midi: number) => `${NAMES[((midi % 12) + 12) % 12]}${Ma
 
 export const frameAt = (song: Song, time: number) => Math.round((time - song.firstFrame) / song.frame);
 
-/** Средняя (медианная) высота голоса на отрезке или null, если голоса там нет. */
+/** Average (median) voice pitch over a section, or null if there is no voice there. */
 export function pitchBetween(song: Song, voice: Voice, start: number, end: number): number | null {
   const values = voice.pitch
     .slice(Math.max(0, frameAt(song, start)), Math.max(0, frameAt(song, end) + 1))
@@ -42,7 +42,7 @@ export function pitchBetween(song: Song, voice: Voice, start: number, end: numbe
   return values.length ? values[values.length >> 1]! : null;
 }
 
-/** Диапазон для вертикальной шкалы: без редких выбросов и не уже октавы. */
+/** Range for the vertical scale: without rare outliers and no narrower than an octave. */
 export function pitchRange(song: Song): [number, number] {
   const values = song.voices.flatMap((voice) => voice.pitch).filter((v): v is number => v !== null).sort((a, b) => a - b);
   if (!values.length) return [48, 72];
