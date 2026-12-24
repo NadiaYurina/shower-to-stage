@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Караоке с высотой голоса</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <p id="fatal" role="alert"></p>
+    <form id="sign" hidden>
+      <h1>Караоке</h1>
+      <h2 id="sign-title"></h2>
+      <p id="sign-about"></p>
+      <label>Имя <input id="sign-name" name="username" autocomplete="username" maxlength="40" required /></label>
+      <label>Пароль <input id="sign-password" name="password" type="password" maxlength="200" required /></label>
+      <label id="sign-invite-row"><span id="sign-invite-name"></span> <input id="sign-invite" autocomplete="off" /></label>
+      <p id="sign-error" role="alert"></p>
+      <button id="sign-go"></button>
+      <button id="sign-other" type="button" class="quiet"></button>
+    </form>
+    <section id="catalog" hidden>
+      <header>
+        <h1>Караоке</h1>
+        <div id="me" hidden><span id="me-name"></span><a id="me-admin" href="#/admin" hidden>Песни и люди</a><button id="me-password" class="link">Сменить пароль</button><button id="me-out" class="link">Выйти</button></div>
+      </header>
+      <form id="password-form" hidden>
+        <label>Старый пароль <input id="password-old" type="password" autocomplete="current-password" required /></label>
+        <label>Новый пароль <input id="password-new" type="password" autocomplete="new-password" minlength="8" maxlength="200" required /></label>
+        <button>Сменить</button><span id="password-note" role="status"></span>
+      </form>
+      <aside id="voice-card">
+        <p><strong id="voice-title">Узнайте свой голос</strong><span id="voice-about">Спойте три раза «а-а-а»: покажу диапазон на пианино, тип голоса и подходящие песни.</span></p>
+        <a class="action" id="voice-open" href="#/voice">Проверить голос</a>
+      </aside>
+      <input id="search" type="search" placeholder="Песня или артист" aria-label="Найти песню" autocomplete="off" />
+      <p id="found" role="status">Загрузка…</p>
+      <nav id="list" class="songs" aria-label="Песни"></nav>
+    </section>
+    <section id="admin" hidden>
+      <header><a class="back" href="#">← Каталог</a><h1>Песни и люди</h1></header>
+      <p id="admin-note" role="status"></p>
+      <label id="upload"><strong>Загрузить песни</strong><span>Перетащите сюда файлы .song.zip или нажмите, чтобы выбрать. Их готовит скрипт prepare.sh на вашем компьютере.</span><input id="upload-files" type="file" accept=".zip,application/zip" multiple /></label>
+      <ul id="upload-list" class="rows"></ul>
+      <h2>Приглашение</h2>
+      <p>По этой ссылке можно зарегистрироваться: <code id="invite-link"></code></p>
+      <div class="buttons"><button id="invite-copy" class="quiet">Скопировать</button><button id="invite-new" class="quiet">Заменить ссылку</button></div>
+      <h2>Люди</h2>
+      <ul id="admin-users" class="rows"></ul>
+      <h2>Ключ для скрипта</h2>
+      <p>С ключом скрипт загружает песни сам. Положите его в переменную SONG_TOKEN на своём компьютере. <code id="token"></code></p>
+      <div class="buttons"><button id="token-new" class="quiet">Создать ключ</button></div>
+      <h2>Песни</h2>
+      <ul id="admin-songs" class="rows"></ul>
+    </section>
+    <section id="voice" hidden>
+      <header><a class="back" href="#">← Каталог</a><h1>Ваш голос</h1><button id="voice-repeat" class="quiet">Проверить ещё раз</button></header>
+      <div id="voice-test">
+        <h2 id="voice-step"></h2>
+        <p id="voice-help"></p>
+        <p id="voice-note" aria-live="off"></p>
+        <p id="voice-hint" role="status"></p>
+        <div class="buttons"><button id="voice-next">Начать</button><button id="voice-again" class="quiet">Начать заново</button></div>
+      </div>
+      <div id="voice-result"></div>
+      <div id="piano"></div>
+      <p id="piano-legend"><span class="mine">ваш диапазон</span><span class="comfort">удобная нота</span><span class="usual" id="piano-usual"></span></p>
+      <details id="voice-past"><summary>Прошлые пробы</summary><ul></ul></details>
+      <h2 id="voice-songs-title">Песни под ваш голос</h2>
+      <p id="voice-songs-note"></p>
+      <nav id="voice-songs" class="songs" aria-label="Песни под ваш голос"></nav>
+    </section>
+    <div id="page" hidden>
+    <header>
+      <a id="back" class="back" href="#">← Каталог</a>
+      <div><h1 id="title">Загрузка…</h1><p id="artist"></p></div>
+      <strong id="score" title="Из того, что вы спели с микрофоном: доля времени в ноте певца, в любой октаве"></strong>
+      <div id="singers"></div>
+    </header>
+    <main><canvas id="lane" aria-label="Высота голоса певца по времени"></canvas></main>
+    <section id="lyrics"><p id="line"></p><p id="next"></p></section>
+    <footer>
+      <button id="play" disabled>Играть</button>
+      <button id="mic" class="quiet" aria-pressed="false" disabled>Петь</button>
+      <button id="record" class="quiet" aria-pressed="false" hidden title="Пишется прямо в браузере, на сервер ничего не уходит">Записать</button>
+      <span id="record-time"></span>
+      <span id="clock">0:00</span>
+      <canvas id="overview" aria-label="Вся песня, нажмите для перехода"></canvas>
+      <label>Голос <input id="vocals" type="range" min="0" max="1" step="0.01" value="1" /></label>
+      <label>Музыка <input id="music" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
+      <span id="key" role="group" aria-label="Тональность" title="Выше или ниже на полутон, темп не меняется">Тональность
+        <button id="key-down" class="quiet" aria-label="Ниже на полутон" disabled>−</button><output id="key-value">0</output><button id="key-up" class="quiet" aria-label="Выше на полутон" disabled>+</button>
+        <button id="key-reset" class="quiet" hidden>Сбросить</button><small id="key-range" title="Самая низкая и самая высокая нота певца"></small></span>
+      <label id="cancel-label" hidden title="Нужно, когда музыка играет из динамиков. В наушниках можно выключить."><input id="cancel" type="checkbox" checked /> Убирать музыку из микрофона</label>
+      <label id="delay-label" hidden>Сдвиг голоса <input id="delay" type="range" min="0" max="600" step="5" value="0" /><span id="delay-value"></span></label>
+    </footer>
+    <p id="hint" role="status"></p>
+    <section id="takes" aria-label="Записи"></section>
+    <p id="credit"></p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

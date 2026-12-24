@@ -1,0 +1,62 @@
+import { createReadStream, existsSync, readdirSync, statSync } from "node:fs";
+import { extname, join, resolve, sep } from "node:path";
+import { defineConfig, type Plugin } from "vite";
+import { describe } from "../server/catalog.mjs";
+
+const API = process.env.API;
+const SONGS = resolve(import.meta.dirname, "../data/songs");
+const TYPES: Record<string, string> = { ".json": "application/json", ".flac": "audio/flac" };
+
+/** Только для разработки: песни прямо из data/songs и один ненастоящий админ, чтобы не поднимать сервер.
+    С переменной API=http://localhost:3000 всё это берётся с настоящего сервера. */
+function local(): Plugin {
+  const user = { id: 1, name: "Разработчик", role: "admin", voices: [] as object[] };
+  return {
+    name: "local",
+    configureServer(server) {
+      server.middlewares.use("/api", (req, res) => {
+        let body = "";
+        req.on("data", (chunk) => { body += chunk; });
+        req.on("end", () => {
+          const route = `${req.method} ${req.url}`, slugs = existsSync(SONGS) ? readdirSync(SONGS).filter((slug) => existsSync(join(SONGS, slug, "song.json"))) : [];
+          const answer = route === "GET /me" ? { user, setup: false, registration: "invite" }
+            : route === "GET /songs" ? slugs.map((slug) => describe(slug, join(SONGS, slug, "song.json")))
+            : route === "POST /me/voice" ? { voices: user.voices = [{ ...JSON.parse(body), created: Date.now() }, ...user.voices].slice(0, 10) }
+            : route === "GET /users" ? [user] : route === "GET /invite" ? { invite: "primer" } : null;
+          res.statusCode = answer ? 200 : 501;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify(answer ?? { error: "Это умеет только настоящий сервер: docs/development.md" }));
+        });
+      });
+      server.middlewares.use("/songs", (req, res) => {
+        const file = resolve(SONGS, "." + decodeURIComponent((req.url ?? "/").split("?")[0]!)), type = TYPES[extname(file)];
+        if (!file.startsWith(SONGS + sep) || !type || !existsSync(file)) {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        res.setHeader("Content-Type", type);
+        res.setHeader("Content-Length", statSync(file).size);
+        createReadStream(file).pipe(res);
+      });
+    },
+  };
+}
+
+/** Пишет в вывод сервера, что происходит со звуком на странице: в чужой браузер иначе не заглянуть. */
+function log(): Plugin {
+  return {
+    name: "log",
+    configureServer(server) {
+      server.middlewares.use("/log", (req, res) => {
+        let body = "";
+        req.on("data", (chunk) => { if (body.length < 4000) body += chunk; });
+        req.on("end", () => { console.log("[звук]", body); res.end(); });
+      });
+    },
+  };
+}
+
+// Правка кода не должна перезагружать страницу, на которой кто-то поёт: новая версия берётся по ⌘R.
+export default defineConfig({ plugins: [...(API ? [] : [local()]), log()],
+  server: { hmr: false, proxy: API ? { "/api": API, "/songs": API } : {} }, cacheDir: process.env.VITE_CACHE });

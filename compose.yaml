@@ -1,0 +1,18 @@
+services:
+  karaoke:
+    build: .
+    restart: unless-stopped
+    # Микрофон браузер даёт только на localhost или по https. Для друзей поставьте впереди https: docs/deploy.md.
+    ports: ["127.0.0.1:${PORT:-3000}:3000"]
+    environment:
+      REGISTRATION: ${REGISTRATION:-invite}
+      SETUP_CODE: ${SETUP_CODE:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      MAX_SONG_MB: ${MAX_SONG_MB:-200}
+    volumes: ["data:/data"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+volumes:
+  data:

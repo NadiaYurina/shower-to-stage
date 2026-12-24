@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Проект
+.cache/
+.venv/
+node_modules/
+dist/
+data/
+__pycache__/
+.DS_Store

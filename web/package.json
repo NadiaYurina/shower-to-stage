@@ -1,0 +1,20 @@
+{
+  "name": "shower-to-stage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "dependencies": {
+    "fft.js": "^4.0.4",
+    "pitchy": "^4.1.0",
+    "signalsmith-stretch": "^1.3.2"
+  }
+}

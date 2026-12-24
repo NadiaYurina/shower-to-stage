@@ -1,0 +1,14 @@
+[project]
+name = "sound-app-analyzer"
+version = "0.0.1"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "audio-separator[cpu]",
+  "swift-f0",
+  "mlx-whisper; sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "faster-whisper; sys_platform != 'darwin' or platform_machine != 'arm64'",
+  "soundfile",
+  "numpy",
+  "audioread>=3.1.0",
+  "transformers>=5.27.1",
+]
