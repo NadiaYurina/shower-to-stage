@@ -202,8 +202,8 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 .studio-trio::after {
   content:""; position:absolute; inset:0; pointer-events:none; mix-blend-mode:color;
   background:
-    radial-gradient(ellipse 1.18% 1.95% at 72.16% 35.1%, #8bac50 70%, transparent),
-    radial-gradient(ellipse 1.18% 1.95% at 78.23% 36.1%, #8bac50 70%, transparent);
+    radial-gradient(ellipse 1.18% 1.95% at 72.16% 35.1%, #c0b94e 70%, transparent),
+    radial-gradient(ellipse 1.18% 1.95% at 78.23% 36.1%, #c0b94e 70%, transparent);
 }
 .studio-trio { width: min(50%, 58vh); height: auto; align-self: end; }
 #tools { flex-wrap: wrap; }
@@ -254,7 +254,7 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
   background: url("./art/sleeper.webp") no-repeat 0 38.46% / 302.93% auto;
 }
 .sleeping-cat::after {
-  content: ""; position: absolute; width: 29%; aspect-ratio: 16 / 11; top: -8%; right: 4%;
+  content: ""; position: absolute; width: 27%; aspect-ratio: 16 / 11; top: -8%; right: 8%;
   background: url("./art/dream.svg") center / contain no-repeat;
 }
 #games:has(#flight:not([hidden])) #sneak,
