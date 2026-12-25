@@ -1,17 +1,19 @@
 import type { Route, SneakState } from "./sneak";
 import roomUrl from "./art/studio-night.webp";
+import sleeperUrl from "./art/sleeper.webp";
 import catsUrl from "./art/studio-cats.webp";
 
-const room=new Image(), cats=new Image();
+const room=new Image(), cats=new Image(), sleeper=new Image();
 export function loadRoom() {
   room.src=roomUrl;
   cats.src=catsUrl;
-  return Promise.all([room.decode(),cats.decode()]);
+  sleeper.src=sleeperUrl;
+  return Promise.all([room.decode(),cats.decode(),sleeper.decode()]);
 }
 
 // Source rectangles for the three alert states, gait, leap, sit and toys.
 const frames=[
-  [1,80,415,269],[419,80,411,273],[838,72,416,285],
+  [0,120,717,444],[717,120,717,444],[1441,120,717,444],
   [23,446,382,306],[438,446,380,302],[839,450,407,298],
   [20,866,398,288],[462,836,320,364],
   [844,946,197,200],[1042,976,199,92]
@@ -26,7 +28,7 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
   }
   function sprite(id:number,x:number,y:number,width:number) {
     const [sx,sy,w,h]=frames[id];
-    c.drawImage(cats,sx,sy,w,h,x-width/2,y-width*h/w,width,width*h/w);
+    c.drawImage(id<3?sleeper:cats,sx,sy,w,h,x-width/2,y-width*h/w,width,width*h/w);
   }
   function paw(x:number,y:number,angle:number) {
     c.save();
@@ -55,17 +57,17 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
     c.drawImage(room,0,0);
     const awake=s.freeze>0 || s.hearts===0;
     const alert=awake?2:s.alarm>.4?1:0;
-    oval(802,363,248,23,"#32152c70");
-    sprite(alert,800,374,480);
+    oval(802,363,228,23,"#32152c70");
+    sprite(alert,800,374,460);
     c.fillStyle=alert?"#fff1c8":"#fff0cb";
     c.textAlign="center";
     c.font="bold 54px Georgia";
     c.shadowColor="#45213c";
     c.shadowBlur=9;
-    if(alert) c.fillText(awake?"!":"?",1040,106);
+    if(alert) c.fillText(awake?"!":"?",1080,144);
     else for(let j=0;j<3;j++) {
       c.font="italic bold "+(48-j*8)+"px Georgia";
-      c.fillText("Z",942+38*j,145-24*j+6*Math.sin(time*2-j));
+      c.fillText("Z",1052+38*j,153-24*j+6*Math.sin(time*2-j));
     }
     c.shadowBlur=0;
     const board=path[3].x;
