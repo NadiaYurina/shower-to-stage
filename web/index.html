@@ -37,7 +37,7 @@
       </form>
       <div id="cover">
         <h1 class="wordmark">Shower <span><i>to</i> Stage</span></h1>
-        <img src="/src/art/lavender.webp" alt="Three studio cats at the mixing desk, microphone and tape recorder" />
+        <div class="studio-trio"><img src="/src/art/lavender.webp" width="1774" height="887" alt="Three studio cats at the mixing desk, microphone and tape recorder" /></div>
       </div>
       <nav id="sections" aria-label="Studio">
         <a href="#">Sing</a><a href="#/warm-up">Warm up</a><a href="#/games">Games</a><a href="#/voice">My voice</a>
@@ -49,6 +49,22 @@
       </aside>
       <section id="warmup" data-panel="/warm-up" hidden></section>
       <section id="games" data-panel="/games" hidden>
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+          <defs>
+            <filter id="cover-ink" color-interpolation-filters="sRGB">
+              <!-- Ignore faint glows and smooth individual hairs before tracing the silhouette. -->
+              <feGaussianBlur in="SourceAlpha" stdDeviation="0.85" />
+              <feComponentTransfer>
+                <feFuncA type="linear" slope="5" intercept="-1.7" />
+              </feComponentTransfer>
+              <feMorphology operator="dilate" radius="1" />
+              <feGaussianBlur stdDeviation="0.35" result="edge" />
+              <feFlood flood-color="#ffe2ad" flood-opacity="0.95" />
+              <feComposite in2="edge" operator="in" />
+              <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+        </svg>
         <section id="laser">
           <div id="laser-intro">
             <span class="laser-cat" aria-hidden="true"></span>
