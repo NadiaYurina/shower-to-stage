@@ -50,7 +50,14 @@ function draw(s:Hunt,t:number){
   const rise=350*Math.cos(angle)-200*Math.sin(angle);
   c.translate(base+(s.x-dir*reach-base)*arc,640+(s.y+rise-640)*arc);
   c.scale(dir,1);
-  if(jumping)c.rotate(angle);
+  if(jumping) {
+    c.rotate(angle);
+    // Broaden the torso perpendicular to the leap, keeping paw reach fixed.
+    const axis=Math.atan2(-350,200);
+    c.rotate(axis);
+    c.scale(1,1.09);
+    c.rotate(-axis);
+  }
   const h=size*726/width;
   if(cat.naturalWidth) c.drawImage(cat,left,0,width,726,-size/2,-h,size,h);
   c.restore();
