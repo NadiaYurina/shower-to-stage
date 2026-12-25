@@ -33,7 +33,10 @@ export class PitchTracker {
 
   private readonly sampleRate: number;
 
-  constructor(sampleRate: number) {
+  private readonly minLevel: number;
+
+  constructor(sampleRate: number, minLevel = MIN_LEVEL) {
+    this.minLevel = minLevel;
     this.sampleRate = sampleRate;
   }
 
@@ -42,7 +45,7 @@ export class PitchTracker {
     this.buffer.copyWithin(0, block.length);
     this.buffer.set(block, LONG - block.length);
     const end = (firstFrame + block.length) / this.sampleRate;
-    const level = loudness(this.buffer.subarray(LONG - SHORT)), midi = level < MIN_LEVEL ? null : this.detect(end);
+    const level = loudness(this.buffer.subarray(LONG - SHORT)), midi = level < this.minLevel ? null : this.detect(end);
     const time = end - SHORT / 2 / this.sampleRate;
     if (midi !== null) this.last = { time, midi };
     this.recent.push({ time, midi, level });
