@@ -35,7 +35,9 @@ export class Mic {
   private readonly onEnd: () => void;
 
   /** music - what the page plays: we subtract it from the microphone. onEnd is called if the microphone disconnected by itself. */
-  constructor(ctx: AudioContext, music: AudioNode, onPitch: (point: HeardPoint) => void, onEnd: () => void) {
+  private readonly minLevel?: number;
+  constructor(ctx: AudioContext, music: AudioNode, onPitch: (point: HeardPoint) => void, onEnd: () => void, minLevel?: number) {
+    this.minLevel = minLevel;
     this.ctx = ctx;
     this.music = music;
     this.onPitch = onPitch;
@@ -143,7 +145,7 @@ export class Mic {
 
   /** Starts listening from a clean slate. */
   private reset(): void {
-    this.tracker = new PitchTracker(this.ctx.sampleRate);
+    this.tracker = new PitchTracker(this.ctx.sampleRate, this.minLevel);
     this.canceller = new EchoCanceller(this.ctx.sampleRate);
     this.meter = new DelayMeter(this.ctx.sampleRate);
   }

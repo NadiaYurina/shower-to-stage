@@ -37,6 +37,20 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
     for(const dy of [-9,-3,3,9]) oval(Math.abs(dy)>4?2:8,dy,3.8,2.9,color);
     c.restore();
   }
+  // Ease through turns with a shared tangent. Keep the takeoff and landing fixed.
+  function position(i:number,t:number) {
+    const a=path[i], b=path[i+1]??a;
+    const before=i>0 && i<6 ? path[i-1] : a;
+    const after=i<5 ? path[i+2] : b;
+    function axis(key:"x"|"y") {
+      const delta=b[key]-a[key];
+      const tangent=(u:number,v:number)=>u*v>0 ? 2*u*v/(u+v) : 0;
+      const start=before===a ? delta : tangent(a[key]-before[key],delta);
+      const end=after===b ? delta : tangent(delta,after[key]-b[key]);
+      return a[key]+delta*t+t*(1-t)*((1-t)*(start-delta)-t*(end-delta));
+    }
+    return {x:axis("x"),y:axis("y")};
+  }
   return (s:SneakState,time:number)=>{
     c.drawImage(room,0,0);
     const awake=s.freeze>0 || s.hearts===0;
@@ -71,7 +85,8 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
       for(let j=0;j<count;j++) {
         const f=j/count;
         c.globalAlpha=i+f<s.index+s.progress ? .18 : .86;
-        paw(a.x+dx*f,a.y+dy*f+(j%2?7:-7),Math.atan2(dy,dx));
+        const point=position(i,f);
+        paw(point.x,point.y+(j%2?7:-7),Math.atan2(dy,dx));
       }
     }
     c.globalAlpha=1;
@@ -81,16 +96,21 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
       const ball=a.name==="Yarn";
       sprite(ball?8:9,b.x-54+shake,i===1?689:590,ball?125:155);
     }
-    const a=path[s.index], b=path[s.index+1]??a;
     const p=s.progress;
-    const jump=s.index===6 || s.index===7;
-    const moving=s.volume>0 && !awake && !s.result && (!jump || s.index===7 || s.volume>=a.low);
-    const x=a.x+(b.x-a.x)*p;
-    const floor=a.y+(b.y-a.y)*p;
-    const y=floor-(jump?4*p*(1-p)*96:0);
-    const frame=s.result || awake?7:jump && p>0?6:moving?[3,4,5,4][Math.floor(s.steps*5)%4]:3;
-    oval(x,floor-3,106,14,"#52253b52");
-    sprite(frame,x,y,frame===7?176:frame===6?266:250);
+    const jump=s.index===6 && p>0;
+    const {x,y:floor}=position(s.index,p);
+    const phase=s.steps/68;
+    const lift=jump ? 4*p*(1-p) : 0;
+    const y=floor-(jump ? lift*72 : 3*Math.sin(phase*2*Math.PI)**2);
+    const frame=s.result || awake?7:jump?6:[3,4,5,4][Math.floor(phase*4)%4];
+    oval(x,floor-3,106-30*lift,14-5*lift,"#52253b52");
+    c.save();
+    c.translate(x,y);
+    if(jump) c.rotate(-.30+.48*p);
+    else if(frame!==7) c.rotate(.016*Math.sin(phase*4*Math.PI));
+    // Match shoulder height across the differently cropped walking poses.
+    sprite(frame,0,0,frame===7?176:frame===6?266:frame===5?269:250);
+    c.restore();
     if(s.result) {
       c.fillStyle="#2d1526ba";
       c.beginPath();

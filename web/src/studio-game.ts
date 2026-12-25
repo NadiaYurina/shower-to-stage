@@ -1,5 +1,5 @@
 import { Mic } from "./mic";
-import { route, sneak, clamp } from "./sneak";
+import { route, sneak, softVolume, softThreshold } from "./sneak";
 import { loadRoom, roomView } from "./room";
 
 const byId=(id:string)=>document.getElementById("sneak-"+id)!;
@@ -21,14 +21,18 @@ async function start() {
   const samples:number[]=[];
   const path=route(), advance=sneak(path), draw=roomView(canvas,path);
   const mic=new Mic(ctx,bus,p=>{
-    if(p.midi===null || paused) return;
+    if(paused) return;
+    if(p.midi===null) {
+      if(!reference && p.time-last>.08) samples.length=0;
+      return;
+    }
     last=p.time;
     level=p.level;
     if(!reference) {
       samples.push(level);
       if(samples.length===15) reference=samples.sort((a,b)=>a-b)[7];
     }
-  },()=>closeGame("Microphone disconnected."));
+  },()=>closeGame("Microphone disconnected."),softThreshold);
   function release() {
     cancelAnimationFrame(frame);
     mic.stop();
@@ -117,8 +121,8 @@ async function start() {
     const now=ctx.currentTime, dt=now-previous;
     previous=now;
     // Calibrate against the first comfortable hum. Pitch never affects movement.
-    const live=reference>0 && now-last<.15;
-    const target=live ? clamp(.49+20*Math.log10(level/reference)/40) : 0;
+    const live=reference>0 && now-last<.11;
+    const target=live ? softVolume(level,reference) : 0;
     volume=live ? volume+(target-volume)*(1-Math.exp(-13*dt)) : 0;
     const s=advance(dt,volume);
     draw(s,now);
