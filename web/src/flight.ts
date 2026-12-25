@@ -1,5 +1,24 @@
 import { obstacles, buildings, speed as scrollRate, type chase } from "./chase.ts";
-const ink = "#292339", milk = "#fff6df";
+import townUrl from "./art/flight-town.webp";
+import roofsUrl from "./art/flight-roofs.webp";
+import kittenUrl from "./art/flight-kitten.webp";
+import wingsUrl from "./art/flight-wings.webp";
+
+const town=new Image(), roofs=new Image(), kitten=new Image(), wings=new Image();
+export function loadFlight() {
+  town.src=townUrl;
+  roofs.src=roofsUrl;
+  kitten.src=kittenUrl;
+  wings.src=wingsUrl;
+  return Promise.all([town,roofs,kitten,wings].map(image=>image.decode()));
+}
+
+// Source rectangles with the kitten's shoulder line and paw baseline aligned.
+const poses = [
+  [450,270,10], [1210,301,10], [450,622,340],
+  [1170,638,326], [422,995,650], [1160,992,656],
+] as const;
+const beats=[0,1,2,1];
 export function landscape(canvas: HTMLCanvasElement) {
   const c = canvas.getContext("2d")!;
   function size() {
@@ -9,96 +28,66 @@ export function landscape(canvas: HTMLCanvasElement) {
     c.setTransform(d, 0, 0, d, 0, 0);
   }
   size();
-  function oval(x:number,y:number,a:number,b:number,color:string,angle=0) {
-    c.beginPath();
-    c.ellipse(x,y,a,b,angle,0,Math.PI*2);
-    c.fillStyle=color;
-    c.fill();
+  function glow(x:number,y:number,r:number,color:string) {
+    const light=c.createRadialGradient(x,y,0,x,y,r);
+    light.addColorStop(0,color);
+    light.addColorStop(1,color.slice(0,7)+"00");
+    c.fillStyle=light;
+    c.fillRect(x-r,y-r,2*r,2*r);
   }
-  function shape(path:string,color:string) {
-    c.fillStyle=color;
-    c.fill(new Path2D(path));
-  }
-  function rect(x:number,y:number,w:number,h:number,color:string) {
-    c.fillStyle=color;
-    c.fillRect(x,y,w,h);
-  }
+  let lastY=0, tilt=0;
   return (state:ReturnType<ReturnType<typeof chase>>) => {
     const { distance:time, y:height, live, lead }=state;
     const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w || !h) return;
     if (Math.abs(canvas.width-w*Math.min(2,devicePixelRatio))>1 || Math.abs(canvas.height-h*Math.min(2,devicePixelRatio))>1) size();
-    const sky=c.createLinearGradient(0,0,0,h);
-    sky.addColorStop(0,"#a69bdb");
-    sky.addColorStop(.7,"#ffdfc5");
-    sky.addColorStop(1,"#ffd48f");
-    c.fillStyle=sky;
-    c.fillRect(0,0,w,h);
-    oval(w*.8,h*.29,h*.17,h*.17,"#fff2c2");
-    for(let i=0;i<24;i++) {
-      const x=w-((i*179+time*11)%(w+50)), y=h*(.08+(i*37%55)/100);
-      oval(x,y,1,4,milk); oval(x,y,3,1,milk);
-    }
     const bx=w*.34, by=h*height, scale=Math.min(w/570,h/330,1.3);
     const speed=w*scrollRate;
-    // Two distant rows of townhouses.
-    for(let layer=0;layer<2;layer++) {
-      const width=h*(.16+layer*.09), scroll=time*speed*(.08+layer*.14);
-      for(let i=0;i<w/width+2;i++) {
-        const n=i+Math.floor(scroll/width);
-        const x=i*width-scroll%width;
-        const y=h*(.67+.12*layer+.075*Math.sin(n*37));
-        rect(x,y,width+1,h,layer?"#84688b":"#b58fa2");
-        c.save();
-        c.translate(x,y);
-        c.scale(width,width);
-        shape("M0 0 L.2 -.24 H.8 L1 0Z",layer?"#665677":"#a47e98");
-        rect(.67,-.32,.085,.2,layer?"#665677":"#a47e98");
-        for(let k=0;k<6;k++) {
-          rect(.14+k%3*.29,.09+Math.floor(k/3)*.29,.12,.17,
-            (n+k)%3===0?"#ffe1a2":"#54456b66");
-        }
-        c.restore();
-      }
+    const clock=performance.now()/1000;
+    // Keep the skyline level and pan across the panorama once per chase.
+    const panorama=Math.max(w*1.14,h*2.35);
+    c.drawImage(town,-(panorama-w)*(.67+time*.005),0,panorama,h);
+    for(let i=0;i<38;i++) {
+      const x=w-((i*179+time*(9+i%9))%(w+10));
+      const y=h*(.04+(i*37%85)/100)+5*Math.sin(i+clock);
+      c.fillStyle="rgba(255,235,173,"+(.5+.4*Math.sin(i+clock*2))+")";
+      c.beginPath();
+      c.arc(x,y,.6+i%3*.45,0,Math.PI*2);
+      c.fill();
     }
     for(const {left,right,roof} of buildings) {
       const ground=h*roof;
       const x=bx+(left-time)*speed;
       const width=(right-left)*speed;
       if(x>w || x+width<0) continue;
-      rect(x,ground,width,h,"#523f61");
-      rect(x,ground,width,7,"#ed997b");
-      rect(x,ground+7,width,6,"#392e50");
-      for(let k=15;k<width-22;k+=48) {
-        rect(x+k,ground+21,21,32,"#302a47");
-        rect(x+k+3,ground+24,6,24,"#ffcf85");
-        rect(x+k+12,ground+24,6,24,"#ffcf85");
+      const count=Math.max(1,Math.round(width/(230*scale)));
+      const span=width/count;
+      const facade=span*1.18;
+      for(let j=0;j<count;j++) {
+        c.drawImage(roofs,23,23,885,980,x+j*span,ground,span+1,facade);
+        const floor=facade*262/980;
+        for(let y=ground+facade-1;y<h;y+=floor) {
+          c.drawImage(roofs,23,390,885,262,x+j*span,y,span+1,floor+1);
+        }
       }
     }
     for(const {at,top,bottom,roof} of obstacles) {
       const x=bx+(at-time)*speed, r=Math.min(w*.036,25);
-      if(x<-2*r || x>w+2*r) continue;
+      if(x<-4*r || x>w+4*r) continue;
       if(bottom<1) {
-        const ground=h*roof;
-        const y=h*bottom;
-        rect(x-r*.77,y,r*1.54,ground-y,"#944c56");
-        rect(x+r*.36,y,r*.41,ground-y,"#663552");
-        for(let row=1;y+row*13<ground;row++) {
-          rect(x-r*.77,y+row*13,r*1.54,1,"#e7997599");
-          rect(x+(row%2-.5)*r*.6,y+row*13-12,1,12,"#e7997599");
-        }
-        rect(x-r,y,r*2,12,"#67364b");
-        rect(x-r,y,r*2,4,"#ffc193");
+        const y=h*bottom, length=h*roof-y+4;
+        const cap=Math.min(r*.92,length*.6);
+        c.drawImage(roofs,972,22,162,74,x-r,y,2*r,cap);
+        c.drawImage(roofs,991,96,120,905,x-r*.74,y+cap-.5,r*1.48,length-cap+1);
       }
       if(top>0) {
-        const y=h*top;
-        rect(x-2,0,4,y,"#493454");
-        oval(x,y-r*.94,r,r*.94,"#ae4053");
-        oval(x,y-r*.94,r*.72,r*.91,"#ff995d");
-        oval(x,y-r*.94,r*.34,r*.87,"#ffdf89");
-        for(const z of [y-1.88*r,y-4]) rect(x-r*.55,z,r*1.1,4,ink);
+        const y=h*top, size=Math.min(r,y*.45);
+        c.fillStyle="#301d39";
+        c.fillRect(x-1,0,2,y-2.1*size);
+        glow(x,y-size,r*3.1,"#ffaf49ba");
+        c.drawImage(roofs,1152,260,365,498,x-r,y-size*2.65,r*2,size*2.65);
       }
     }
-    const step=live?Math.sin(time*16):0;
     const catX=bx-(50+58*lead)*scale;
     const position=time+(catX-bx)/speed;
     const margin=Math.min(.55,23*scale/speed);
@@ -115,65 +104,47 @@ export function landscape(canvas: HTMLCanvasElement) {
     const rise=Math.max(0,ground-by-49*scale)*pounce+Math.max(
       leap*46*scale,chimney ? (ground-chimney.bottom*h+14*scale)*vault : 0
     )*(1-pounce);
-    const stride=position*11;
-    const bob=(1-air)*Math.sin(stride*2)*2;
-    if(air===0) oval(catX,ground,scale*(35-15*air),3*scale,"#302b40");
+    const pose=!state.started ? 5 : air>.15 ? 4 : Math.floor((position+4)*12)%4;
+    const [anchor,feet,top]=poses[pose];
+    const factor=.275*scale;
+    const left=pose%2*768+85;
+    const lift=pose===0 || pose===2 ? 7*scale : 0;
     c.save();
-    c.translate(catX,ground-(30-bob)*scale-rise);
-    c.scale(scale,scale);
-    c.rotate(-.38*leap*(1-2*wrapped)-.35*pounce);
-    c.lineCap="round";
-    function stroke(path:string,width:number,color:string) {
-      c.lineWidth=width;
-      c.strokeStyle=color;
-      c.stroke(new Path2D(path));
+    c.translate(catX,ground-rise-lift+2*scale);
+    if(air<.15) {
+      c.fillStyle="#24122988";
+      c.beginPath();
+      c.ellipse(0,lift,42*scale,4*scale,0,0,Math.PI*2);
+      c.fill();
     }
-    stroke("M-23 0 Q-44 4 -55 -13 T-76 "+(-17+6*Math.sin(stride)-10*air),8,ink);
-    function leg(front:boolean, far:boolean) {
-      const phase=stride+(front?Math.PI:0)+(far?Math.PI:0);
-      const hip=front?18:-20;
-      const foot=hip+14*Math.cos(phase)*(1-air)+(front?36:-28)*air;
-      const pawY=(27-bob-14*Math.max(0,-Math.sin(phase)))*(1-air)+
-        (front?(far?-6:-15):12)*air;
-      const knee=(hip+foot)/2+(front?-7:9)*(1-air);
-      const color=far?"#49405b":ink;
-      stroke("M"+hip+" 0 L"+knee+" "+(pawY*.54)+" L"+foot+" "+pawY,front?7:8,color);
-      oval(foot+2,pawY,6,3,far?"#c2afac":milk);
-    }
-    leg(false,true); leg(true,true);
-    oval(-2,0,33+air*3,13,ink,-.04);
-    oval(-21,1,14,15,ink);
-    oval(18,-3,13,16,ink);
-    oval(24,-1,8,13,milk,.24);
-    leg(false,false); leg(true,false);
-    c.translate(27,-16);
-    c.rotate(-.16+.13*air);
-    shape("M-14 -4 L-17 -23 L-3 -14 L11 -23 L14 -3Z",ink);
-    shape("M-12 -10 L-14 -18 L-6 -12Z","#cb8d98");
-    oval(0,0,17,15,ink);
-    shape("M-4 12 Q4 5 7 -8 Q9 3 19 2 Q21 15 -4 12",milk);
-    oval(7,-4,4.6,5.6,"#efc768");
-    oval(8,-5,2.1,4,ink);
-    oval(9,-7,1,1,milk);
-    oval(18,2,2.6,2,"#e49591");
-    stroke("M12 6 L25 5 M12 8 L24 11",.85,milk);
+    c.rotate(-.27*leap*(1-2*wrapped));
+    c.drawImage(kitten,left,top,595,feet-top+5,
+      (left-anchor)*factor,(top-feet)*factor,595*factor,(feet-top+5)*factor);
     c.restore();
+
+    const perched=!state.started || (!live && buildings.some(b=>
+      time>=b.left && time<=b.right && by+20*scale>=b.roof*h-.5));
+    const beat=perched ? 3 : beats[Math.floor(clock*(live?15:8))%4];
+    tilt+=.25*((live && lastY ? Math.max(-.32,Math.min(.4,(by-lastY)*.08)) : 0)-tilt);
+    lastY=by;
     c.save();
     c.translate(bx,by);
     c.scale(scale,scale);
-    if(!live) {
-      oval(-6,20,5,2,"#b35d30"); oval(8,20,5,2,"#b35d30");
+    c.rotate(tilt);
+    glow(0,0,58,state.hit?"#ff4020ee":"#fff7bdcf");
+    if(live) {
+      for(let j=0;j<9;j++) {
+        const age=(clock*1.35+j/9)%1;
+        c.fillStyle="rgba(255,242,183,"+(1-age)+")";
+        c.beginPath();
+        c.arc(-37-age*62,12+Math.sin(j*25+age*4)*age*13,2.4-age*2,0,Math.PI*2);
+        c.fill();
+      }
     }
-    if(live) oval(0,0,35,35,"#fffad890");
-    if(state?.hit) oval(0,0,40,40,"#ff594693");
-    shape("M-12 0 L-42 -10 L-35 5 L-39 13 L-9 11Z","#654597");
-    oval(0,0,26,21,ink);
-    oval(0,0,23,18,"#b296f0");
-    oval(6,7,15,11,"#efdbfd");
-    shape("M21 -6 L37 0 L21 6Z","#e58b39");
-    oval(12,-5,4,5,ink); oval(13,-7,1.5,1.5,milk);
-    oval(10,3,5,2,"#ec90ae");
-    oval(-14,live?-4+step*6:3,16,9,"#7951be",live?.4+step*.55:-.18);
+    const center=beat<2?354:898;
+    const row=beat<2?0:700;
+    const unit=perched ? .118 : .148;
+    c.drawImage(wings,beat%2*627,row,627,550,-414*unit,(row-center)*unit,627*unit,550*unit);
     c.restore();
   };
 }
