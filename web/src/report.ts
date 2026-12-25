@@ -1,3 +1,4 @@
+import { english } from "./i18n.ts";
 import { MAX_KEY, type Song } from "./song.ts";
 import { isHit, type Compared } from "./take.ts";
 
@@ -15,6 +16,7 @@ const MAX_ADVICE = 4;
 export interface Report {
   /** Share of time on the note, 0-1; null - too little was sung. */
   score: number | null;
+  /** In English; the screen translates them. */
   tips: string[];
   /** Which key to set; null - no need or no reason to change it. */
   key: number | null;
@@ -39,27 +41,27 @@ function variety(samples: Compared[]): number {
 export function review(song: Song, voice: number, key: number, passes: Compared[][]): Report {
   passes = passes.map((pass) => pass.map((one) => ({ ...one, off: one.off === null ? null : wrap(one.off), exact: one.exact === null ? null : wrap(one.exact) })));
   const samples = passes.flat(), sung = samples.filter(({ off }) => off !== null), report: Report = { score: null, tips: [], key: null, lines: [] };
-  if (samples.length < MIN_COMPARED || sung.length < MIN_COMPARED / 2) return { ...report, tips: ["Sing for at least fifteen seconds to get a review."] };
+  if (samples.length < MIN_COMPARED || sung.length < MIN_COMPARED / 2) return { ...report, tips: [english("Sing for at least fifteen seconds to get a review.")] };
   report.score = rate(samples);
 
   report.key = otherKey(song, key, sung);
   if (report.key !== null) {
     // The person holds the melody, but in another key: it is easier to move the music to them.
-    report.tips.push("You hold the melody, but almost always sing in another key. It is easier to move the music to your voice.");
+    report.tips.push(english("You hold the melody, but almost always sing in another key. It is easier to move the music to your voice."));
   } else {
     const bias = median(sung.map(({ exact }) => exact!)), steady = sung.filter(({ exact }) => Math.abs(exact! - bias) <= 1).length / sung.length;
-    if (steady >= 0.5 && Math.abs(bias) >= 0.3) report.tips.push(bias < 0 ? "You land slightly below the notes. Try taking them with more confidence and a good breath." : "You sing slightly sharp. Try to relax and listen to the music.");
+    if (steady >= 0.5 && Math.abs(bias) >= 0.3) report.tips.push(english(bias < 0 ? "You land slightly below the notes. Try taking them with more confidence and a good breath." : "You sing slightly sharp. Try to relax and listen to the music."));
     const range = rangeAdvice(key, sung);
     report.key = range.key;
     if (range.tip) report.tips.push(range.tip);
   }
 
   const silent = 1 - sung.length / samples.length;
-  if (silent > 0.25) report.tips.push(`The singer sang while you were not heard ${Math.round(silent * 100)}% of the time: missed parts or singing too quietly.`);
+  if (silent > 0.25) report.tips.push(english("The singer sang while you were not heard {n}% of the time: missed parts or singing too quietly.", { n: percent(silent) }));
   report.tips.push(...longNotes(song, voice, passes));
   report.lines = weakLines(song, voice, samples);
   if (!report.tips.length) {
-    report.tips.push(report.score >= 0.75 ? "Great: you hold the notes, no need to change the key." : "The key is not the problem: you mostly slip on single notes. Listen to the singer and repeat the melody.");
+    report.tips.push(english(report.score >= 0.75 ? "Great: you hold the notes, no need to change the key." : "The key is not the problem: you mostly slip on single notes. Listen to the singer and repeat the melody."));
   }
   return report;
 }
@@ -90,7 +92,7 @@ function rangeAdvice(key: number, sung: Compared[]): { key: number | null; tip?:
   const top = sung.filter(({ wanted }) => wanted >= high), bottom = sung.filter(({ wanted }) => wanted <= low);
   if (high - low < 3 || [top, middle, bottom].some((part) => part.length < 150)) return { key: null };
   const above = median(offs(top)), below = median(offs(bottom)), usual = rate(middle);
-  if (above <= -0.7 && below >= 0.7) return { key: null, tip: "You sing high notes too low and low notes too high, so the melody comes out flatter. Changing the key will not help: practise the highest and lowest parts separately." };
+  if (above <= -0.7 && below >= 0.7) return { key: null, tip: english("You sing high notes too low and low notes too high, so the melody comes out flatter. Changing the key will not help: practise the highest and lowest parts separately.") };
   const hard = (part: Compared[]) => usual >= 0.3 && rate(part) < usual * 0.6 && variety(part) >= 2;
   // We shift just enough for the difficult notes to land closer to those the person already sings well.
   const move = (edge: number, way: number) => {
@@ -98,12 +100,12 @@ function rangeAdvice(key: number, sung: Compared[]): { key: number | null; tip?:
     // At the limit the step left is too small: it would change nothing.
     return Math.abs(next - key) * 2 >= wish && next !== key ? next : null;
   };
-  if (above <= -0.7 && hard(top)) return { key: move(high, -1), tip: `High notes are harder: you hit ${percent(rate(top))} there against ${percent(usual)} in the middle.` };
-  if (below >= 0.7 && hard(bottom)) return { key: move(low, 1), tip: `Low notes are harder: you hit ${percent(rate(bottom))} there against ${percent(usual)} in the middle.` };
+  if (above <= -0.7 && hard(top)) return { key: move(high, -1), tip: english("High notes are harder: you hit {edge}% there against {middle}% in the middle.", { edge: percent(rate(top)), middle: percent(usual) }) };
+  if (below >= 0.7 && hard(bottom)) return { key: move(low, 1), tip: english("Low notes are harder: you hit {edge}% there against {middle}% in the middle.", { edge: percent(rate(bottom)), middle: percent(usual) }) };
   return { key: null };
 }
 
-const percent = (share: number) => `${Math.round(share * 100)}%`;
+const percent = (share: number) => Math.round(share * 100);
 
 /** How long notes are held: whether they are steady and do not slide towards the end. */
 function longNotes(song: Song, voice: number, passes: Compared[][]): string[] {
@@ -118,9 +120,9 @@ function longNotes(song: Song, voice: number, passes: Compared[][]): string[] {
   }
   if (slides.length < MIN_LONG_NOTES) return [];
   const slide = median(slides), wobble = median(wobbles);
-  if (slide <= -0.4) return ["Your voice slides down at the end of long notes. Save some air for the end of the phrase."];
-  if (slide >= 0.4) return ["Your voice drifts up at the end of long notes. Hold them gently, without pushing."];
-  if (wobble >= 0.5) return ["Long notes waver. Practise holding them and keep the line steady."];
+  if (slide <= -0.4) return [english("Your voice slides down at the end of long notes. Save some air for the end of the phrase.")];
+  if (slide >= 0.4) return [english("Your voice drifts up at the end of long notes. Hold them gently, without pushing.")];
+  if (wobble >= 0.5) return [english("Long notes waver. Practise holding them and keep the line steady.")];
   return [];
 }
 

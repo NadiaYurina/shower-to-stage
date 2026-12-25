@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { Route, SneakState } from "./sneak";
 import roomUrl from "./art/studio-night.webp";
 import catsUrl from "./art/studio-cats.webp";
@@ -98,7 +99,7 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
       c.fill();
       c.font="bold 61px Georgia";
       c.fillStyle="#fff0cb";
-      c.fillText(s.result,836,488);
+      c.fillText(t(s.result),836,488);
     }
   };
 }

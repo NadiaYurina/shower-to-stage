@@ -1,5 +1,6 @@
 import { api, type VoiceTest } from "./api";
 import type { Entry } from "./catalog";
+import { currentLanguage, english, known, say, t, trouble, type Key, type Words } from "./i18n";
 import { Mic } from "./mic";
 import type { HeardPoint } from "./pitch";
 import type { Player } from "./player";
@@ -11,7 +12,7 @@ const isBlack = (midi: number) => [1, 3, 6, 8, 10].includes(midi % 12);
 /** How long we wait for the browser to turn the sound on. */
 const WAKE_MS = 4000;
 
-const STEPS = [
+const STEPS: { title: Key; help: Key; button: Key | ""; missing: Key | "" }[] = [
   { title: "1 of 3. Comfortable note", help: "Hold “ah” at the pitch you usually speak at. Two seconds are enough.", button: "", missing: "" },
   { title: "2 of 3. Down", help: "Hold “ah” and slide down as low as you can, then stay at the bottom for a second. Breathe when you need to and go on from the same place.", button: "That's my lowest", missing: "I heard no notes below the comfortable one. Go down at least a couple of notes and stay there. If you can't, start again from a higher note." },
   { title: "3 of 3. Up", help: "Now slide up as high as you can and stay for a second. Don't shout: stop when it gets hard.", button: "That's my highest", missing: "I heard no high notes. Go up again and stay at the top for a second." },
@@ -48,7 +49,7 @@ export class VoicePage {
     this.songs = songs;
     this.choose = choose;
     // Its own microphone: the check does not touch the singing settings of a song.
-    this.mic = new Mic(player.ctx, player.output, (point) => this.hear(point), () => this.stop("The microphone was disconnected."));
+    this.mic = new Mic(player.ctx, player.output, (point) => this.hear(point), () => this.stop(() => t("The microphone was disconnected.")));
     this.usual = this.drawPiano();
     $("voice-next").addEventListener("click", () => void this.next());
     $("voice-again").addEventListener("click", () => void this.start());
@@ -81,7 +82,7 @@ export class VoicePage {
       this.past = (await api<{ voices: VoiceTest[] }>("POST", "me/voice", this.profile)).voices;
       this.showPast();
     } catch (error) {
-      this.hint(`The result was not saved: ${(error as Error).message}`);
+      this.hint(() => t("The result was not saved: {why}", { why: known((error as Error).message) }));
     }
   }
 
@@ -95,15 +96,15 @@ export class VoicePage {
     try {
       if (this.mic.state === "off") {
         const started = this.mic.start();
-        this.hint("Allow access to the microphone.");
+        this.hint(() => t("Allow access to the microphone."));
         if (!(await started) || attempt !== this.attempt) return;
       }
       // The sound may not have woken up while we waited for permission: without it the microphone is silent.
       await Promise.race([ctx.resume(), new Promise((done) => setTimeout(done, WAKE_MS))]);
       if (attempt !== this.attempt) return;
-      if (ctx.state !== "running") throw new Error("The browser did not start the sound. Press Start again.");
+      if (ctx.state !== "running") throw new Error(english("The browser did not start the sound. Press Start again."));
     } catch (error) {
-      if (attempt === this.attempt) this.stop(error instanceof Error ? error.message : String(error));
+      if (attempt === this.attempt) this.stop(trouble(error));
       return;
     }
     this.connecting = false;
@@ -114,7 +115,7 @@ export class VoicePage {
     this.show();
   }
 
-  private stop(hint = ""): void {
+  private stop(hint: Words = ""): void {
     this.attempt++;
     this.connecting = false;
     this.mic.stop();
@@ -124,9 +125,9 @@ export class VoicePage {
     this.hint(hint);
   }
 
-  private hint(text: string): void {
-    this.$("voice-hint").textContent = text;
-    if (text) this.$("voice-test").hidden = false;
+  private hint(words: Words): void {
+    say(this.$("voice-hint"), words);
+    if (words) this.$("voice-test").hidden = false;
   }
 
   private hear({ time, midi, level }: HeardPoint): void {
@@ -141,30 +142,33 @@ export class VoicePage {
   }
 
   /** The prompt stays for a few seconds, even if the voice is already heard. */
-  private warn(text: string): void {
+  private warn(key: Key | ""): void {
     this.warnedAt = performance.now();
-    this.hint(text);
+    this.hint(key && (() => t(key)));
   }
 
   private tick(): void {
     if (performance.now() - this.warnedAt < 6000) return;
     const silent = performance.now() - this.heardAt;
     if (silent > 1000) setText(this.$("voice-note"), "…");
-    setText(this.$("voice-hint"), silent > 4000 ? "I can't hear you. Sing louder or closer to the laptop." : this.step === 0 && silent < 300 && this.meter.progress > 0 ? "I hear you, keep going." : "");
+    const hint: Key | "" = silent > 4000 ? "I can't hear you. Sing louder or closer to the laptop." : this.step === 0 && silent < 300 && this.meter.progress > 0 ? "I hear you, keep going." : "";
+    say(this.$("voice-hint"), hint && (() => t(hint)));
   }
 
   private show(): void {
     this.warnedAt = -Infinity;
     const testing = this.step >= 0, step = STEPS[this.step], $ = this.$, done = !testing && !this.connecting && this.profile !== null;
-    $("voice-step").textContent = step?.title ?? (done ? "" : "Get to know your voice in a minute");
-    $("voice-help").textContent = step?.help ?? (done ? "" : "Three steps: a comfortable note, down and up. A quiet room without music is best. No sound is sent anywhere, only three notes are saved in your profile.");
+    const title: Key = step?.title ?? "Get to know your voice in a minute", next: Key = step?.button || (this.connecting ? "Cancel" : "Start");
+    const help: Key = step?.help ?? "Three steps: a comfortable note, down and up. A quiet room without music is best. No sound is sent anywhere, only three notes are saved in your profile.";
+    say($("voice-step"), done ? "" : () => t(title));
+    say($("voice-help"), done ? "" : () => t(help));
     $("voice-test").hidden = $("voice-step").hidden = $("voice-help").hidden = done;
     $("voice-repeat").hidden = !done;
     $("voice-note").hidden = !testing;
     $("voice-note").textContent = "…";
-    $("voice-hint").textContent = "";
+    say($("voice-hint"), "");
     $("voice-next").hidden = done || this.step === 0;
-    $("voice-next").textContent = step?.button || (this.connecting ? "Cancel" : "Start");
+    say($("voice-next"), () => t(next));
     $("voice-again").hidden = !testing;
     $("voice-result").hidden = $("piano-usual").hidden = !done;
     this.paint(testing || this.connecting ? this.meter.profile : this.profile, null);
@@ -175,15 +179,16 @@ export class VoicePage {
   }
 
   private showResult(profile: Profile): void {
-    const { type, near } = classify(profile), title = document.createElement("h2"), wide = profile.high - profile.low;
-    title.textContent = near ? `Between ${type.name.toLowerCase()} and ${near.name.toLowerCase()}` : `Closest to ${type.name.toLowerCase()}`;
+    const { type, near } = classify(profile), title = document.createElement("h2"), { low, high } = profile;
+    say(title, () => (near ? t("Between {one} and {two}", { one: small(type.name), two: small(near.name) }) : t("Closest to {type}", { type: small(type.name) })));
     const lines = [
-      `${type.about} ${type.songs} For example, listen to ${type.example}.`,
-      `${near ? `${near.name}: ${near.about.charAt(0).toLowerCase()}${near.about.slice(1)} ` : ""}You sang from ${noteName(profile.low)} to ${noteName(profile.high)}. That is ${octaves(wide)}.`,
-    ].map((text) => Object.assign(document.createElement("p"), { textContent: text }));
-    const note = Object.assign(document.createElement("small"), { textContent: "This is an estimate from the pitch of today's test. A teacher also listens to the timbre and to where your voice stays comfortable for long." });
+      () => `${t(type.about)} ${t(type.songs)} ${t("For example, listen to {example}.", { example: t(type.example) })}`,
+      () => `${near ? `${t(near.name)}: ${t(near.about).charAt(0).toLowerCase()}${t(near.about).slice(1)} ` : ""}${t("You sang from {low} to {high}. That is {octaves}.", { low: noteName(low), high: noteName(high), octaves: octaves(high - low) })}`,
+    ].map((words) => { const line = document.createElement("p"); say(line, words); return line; });
+    const note = document.createElement("small");
+    say(note, () => t("This is an estimate from the pitch of today's test. A teacher also listens to the timbre and to where your voice stays comfortable for long."));
     this.$("voice-result").replaceChildren(title, ...lines, note);
-    this.$("piano-usual").textContent = `usual for ${type.name.toLowerCase()}`;
+    say(this.$("piano-usual"), () => t("usual for {type}", { type: small(type.name) }));
     const [from, to] = type.usual.map((midi) => this.keys.get(midi)!) as [SVGRectElement, SVGRectElement];
     this.usual.setAttribute("x", from.getAttribute("x")!);
     this.usual.setAttribute("width", String(Number(to.getAttribute("x")) + Number(to.getAttribute("width")) - Number(from.getAttribute("x"))));
@@ -193,9 +198,11 @@ export class VoicePage {
   private showPast(): void {
     const list = this.$("voice-past"), before = this.past.slice(1);
     list.hidden = this.step >= 0 || this.connecting || !before.length;
-    list.querySelector("ul")!.replaceChildren(...before.map(({ low, high, created }) => Object.assign(document.createElement("li"), {
-      textContent: `${new Date(created).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" })}: ${noteName(low)}–${noteName(high)}, ${octaves(high - low)}`,
-    })));
+    list.querySelector("ul")!.replaceChildren(...before.map(({ low, high, created }) => {
+      const item = document.createElement("li");
+      say(item, () => `${new Date(created).toLocaleDateString(currentLanguage(), { day: "numeric", month: "long", year: "numeric" })}: ${noteName(low)}–${noteName(high)}, ${octaves(high - low)}`);
+      return item;
+    }));
   }
 
   private showSongs(): void {
@@ -205,14 +212,14 @@ export class VoicePage {
     const fits = this.songs().flatMap((song) => { const how = match(song.voices ?? [], profile); return how ? [{ song, how }] : []; });
     const effort = ({ how }: { how: Match }) => Math.abs(how.key) + (how.octave ? 1.5 : 0), ready = fits.filter((fit) => !effort(fit)).length;
     fits.sort((a, b) => effort(a) - effort(b));
-    this.$("voice-songs-title").textContent = fits.length ? "Songs for your voice" : "No matching songs yet";
-    this.$("voice-songs-note").textContent = fits.length ? `As is: ${ready}. In another key or octave: ${fits.length - ready}. Easiest first.` : "";
+    say(this.$("voice-songs-title"), () => t(fits.length ? "Songs for your voice" : "No matching songs yet"));
+    say(this.$("voice-songs-note"), fits.length ? () => t("As is: {ready}. In another key or octave: {other}. Easiest first.", { ready, other: fits.length - ready }) : "");
     list.replaceChildren(...fits.map(({ song, how }) => {
       const link = document.createElement("a"), name = document.createElement("strong"), by = document.createElement("span"), tip = document.createElement("em");
       link.href = `#${song.slug}`;
       name.textContent = song.title;
       by.textContent = song.artist;
-      tip.textContent = advice(song, how);
+      say(tip, () => advice(song, how));
       link.append(name, by, tip);
       link.addEventListener("click", () => this.choose({ slug: song.slug, key: how.key, voice: how.voice }));
       return link;
@@ -221,9 +228,10 @@ export class VoicePage {
 
   private showCard(): void {
     if (!this.profile) return;
-    this.$("voice-title").textContent = `Your range: ${noteName(this.profile.low)}–${noteName(this.profile.high)}, closest to ${classify(this.profile).type.name.toLowerCase()}`;
-    this.$("voice-about").textContent = "Your range on a piano and songs that are comfortable for you.";
-    this.$("voice-open").textContent = "My songs";
+    const { low, high } = this.profile, { type } = classify(this.profile);
+    say(this.$("voice-title"), () => t("Your range: {low}–{high}, closest to {type}", { low: noteName(low), high: noteName(high), type: small(type.name) }));
+    say(this.$("voice-about"), () => t("Your range on a piano and songs that are comfortable for you."));
+    say(this.$("voice-open"), () => t("My songs"));
   }
 
   private paint(profile: Profile | null, live: number | null): void {
@@ -254,7 +262,8 @@ export class VoicePage {
       if (!dark) x += WIDTH;
     }
     const usual = make("rect", { x: 0, y: HEIGHT + 5, width: 0, height: 5, rx: 2, class: "usual" });
-    const svg = make("svg", { viewBox: `0 0 ${x} ${HEIGHT + 28}`, role: "img", "aria-label": "Voice range on a piano keyboard" });
+    const svg = make("svg", { viewBox: `0 0 ${x} ${HEIGHT + 28}`, role: "img" });
+    say(svg, () => t("Voice range on a piano keyboard"), "aria-label");
     svg.append(...white, ...black, usual);
     this.$("piano").append(svg);
     return usual;
@@ -262,15 +271,18 @@ export class VoicePage {
 }
 
 function advice({ voices }: Entry, { voice, key, octave }: Match): string {
-  const parts = [key ? `key ${key > 0 ? "+" : "−"}${Math.abs(key)}` : octave ? "same key" : "sing as is"];
-  if (octave) parts.push(octave < 0 ? "an octave below the singer" : "an octave above the singer");
-  if (voices!.length > 1) parts.unshift(`part: ${voices![voice]!.name}`);
+  const parts = [key ? t("key {key}", { key: `${key > 0 ? "+" : "−"}${Math.abs(key)}` }) : t(octave ? "same key" : "sing as is")];
+  if (octave) parts.push(t(octave < 0 ? "an octave below the singer" : "an octave above the singer"));
+  if (voices!.length > 1) parts.unshift(t("part: {name}", { name: voices![voice]!.name }));
   return parts.join(", ");
 }
 
 function octaves(semitones: number): string {
   const half = Math.round(semitones / 6) / 2;
-  return half === 1 ? "about one octave" : `about ${half} octaves`;
+  return half === 1 ? t("about one octave") : t("about {n} octaves", { n: half });
 }
+
+/** The name of a voice type in the middle of a sentence. */
+const small = (name: Key) => t(name).toLowerCase();
 
 const setText = (element: HTMLElement, value: string) => { if (element.textContent !== value) element.textContent = value; };

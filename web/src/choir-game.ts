@@ -1,3 +1,4 @@
+import { say, t, trouble, type Key, type Words } from "./i18n";
 import { Mic } from "./mic";
 import { Choir, NOTE, GAP, phrases } from "./choir";
 import { choirView, loadChoir } from "./choir-view";
@@ -18,7 +19,7 @@ async function play() {
   let frame=0, previous=0, midi:number|null=null, heard=-1, turn=0, phase="";
   // The cat's notes go through bus, so the microphone subtracts them from the voice.
   // p.time is when the sound was captured, on the clock of ctx.
-  const mic=new Mic(ctx,bus,p=>{ midi=p.midi; heard=p.time; },()=>close("Microphone disconnected."));
+  const mic=new Mic(ctx,bus,p=>{ midi=p.midi; heard=p.time; },()=>close(()=>t("Microphone disconnected.")));
   const voice=ctx.createPeriodicWave(new Float32Array(7),new Float32Array([0,1,.48,.21,.08,.04,.02]));
   const clips=new Map<string,AudioBuffer>();
   function release() {
@@ -27,13 +28,13 @@ async function play() {
     void ctx.close();
   }
   cleanup=release;
-  function close(message="") {
+  function close(message:Words="") {
     if(cleanup!==release) return;
     release();
     cleanup=undefined;
     intro.hidden=false;
     stage.hidden=stop.hidden=again.hidden=true;
-    status.textContent=message;
+    say(status,message);
   }
   function effect(name:string) {
     const buffer=clips.get(name);
@@ -66,12 +67,12 @@ async function play() {
   }
   intro.hidden=again.hidden=true;
   stage.hidden=stop.hidden=false;
-  stop.textContent="Stop";
+  say(stop,()=>t("Stop"));
   stop.onclick=()=>close();
-  cue.textContent="";
+  say(cue,"");
   el("hearts").textContent="♥♥♥";
   el("count").textContent="0 / "+phrases.length;
-  status.textContent="Waiting for microphone…";
+  say(status,()=>t("Waiting for microphone…"));
   try {
     await Promise.all([ctx.resume(),loadChoir()]);
     if(cleanup!==release) return;
@@ -83,7 +84,7 @@ async function play() {
     const [ready]=await Promise.all([mic.start(),loaded]);
     if(!ready || cleanup!==release) return;
   } catch(error) {
-    close((error as Error).message);
+    close(trouble(error));
     return;
   }
   previous=ctx.currentTime;
@@ -104,21 +105,21 @@ async function play() {
     draw(game,now);
     el("hearts").textContent="♥".repeat(game.hearts)+"♡".repeat(3-game.hearts);
     el("count").textContent=game.round+" / "+phrases.length;
-    const hint=game.phase==="sing" && game.off!==null ? (Math.abs(game.off)<=.5?"Hold it":game.off>0?"Lower":"Higher") :
+    const hint:Key|""=game.phase==="sing" && game.off!==null ? (Math.abs(game.off)<=.5?"Hold it":game.off>0?"Lower":"Higher") :
       game.phase==="sing" ? "Your turn" : game.phase==="listen" ? "Listen" : "";
-    if(cue.textContent!==hint) cue.textContent=hint;
-    const message=game.phase==="tune" ? "Sing a comfortable “la” and hold it for a second." :
+    say(cue,hint && (()=>t(hint)));
+    const {round}=game, message:Key=game.phase==="tune" ? "Sing a comfortable “la” and hold it for a second." :
       game.phase==="ready" ? "Got your note. Stop singing so the cat can start." :
       game.phase==="listen" ? "Listen to the cat…" :
       game.phase==="sing" ? "Sing it back on “la”, one note at a time." :
       game.phase==="cheer" ? (game.round===phrases.length ? "The last window is lit!" : "Lovely! More windows light up.") :
       game.phase==="oops" ? "Not quite. Listen again." :
-      game.phase==="won" ? "The whole town is lit. Bravo!" : "Out of hearts. "+game.round+" of "+phrases.length+" phrases sung.";
-    if(status.textContent!==message) status.textContent=message;
+      game.phase==="won" ? "The whole town is lit. Bravo!" : "Out of hearts. {n} of {all} phrases sung.";
+    say(status,()=>t(message,{n:round,all:phrases.length}));
     if(game.done) {
       mic.stop();
       again.hidden=false;
-      stop.textContent="Back";
+      say(stop,()=>t("Back"));
       bus.gain.setTargetAtTime(0,now+2.5,.2);
       return;
     }

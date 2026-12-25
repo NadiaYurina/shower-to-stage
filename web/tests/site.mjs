@@ -121,6 +121,21 @@ try {
   await friend.waitForSelector("#takes article");
   const sung = await friend.evaluate(() => ({ key: document.getElementById("key-value").textContent, score: score.textContent }));
   check("the song plays in another key, the recording is ready", sung.key === "+1" && /\d/.test(sung.score), JSON.stringify(sung));
+  // The language changes without a reload: an unsaved recording must survive.
+  await friend.click("#back", { delay: 60 });
+  const words = () => friend.evaluate(() => [document.documentElement.lang, ...["#sections a", "#found", "#theme", "#choir-play", ".wu-programs strong", "#takes article .listen"].map((where) => document.querySelector(where).textContent), document.querySelector(".star").getAttribute("aria-label"), document.getElementById("search").placeholder].join("|"));
+  const english = await words();
+  await friend.click("#language", { delay: 60 });
+  const russian = await words();
+  await shot(friend, "s6-russian");
+  check("the page speaks Russian, the recording is kept", russian === "ru|Петь|Песен: 1|Светлая тема|Играть|Быстрый старт|Послушать|В избранное: Beeps|Песня или исполнитель", russian);
+  await friend.click("#language", { delay: 60 });
+  check("and English again", (await words()) === english && english.startsWith("en|Sing|Songs: 1|"), english);
+  await friend.click("#language", { delay: 60 });
+  await friend.goto(site);
+  await friend.waitForFunction(() => document.getElementById("found").textContent === "Песен: 1");
+  check("the language is remembered", (await friend.textContent("#language")) === "English");
+  await friend.click("#language", { delay: 60 });
   // voice.mjs sings the whole voice test; what matters here is that the result is kept on the server.
   await friend.evaluate(() => fetch("/api/me/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ low: 45, comfort: 52, high: 69 }) }));
   await friend.goto(site);

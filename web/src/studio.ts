@@ -1,3 +1,4 @@
+import { currentLanguage, localize, say, setLanguage, t } from "./i18n";
 import "./choir-game";
 import "./bubble";
 import "./warmup";
@@ -7,10 +8,25 @@ import "@fontsource-variable/manrope";
 import "@fontsource-variable/literata";
 import "@fontsource-variable/literata/wght-italic.css";
 
+localize(document.body);
+const language = document.querySelector<HTMLButtonElement>("#language")!;
+/** The button is named after the other language, in that language. */
+function showLanguage() {
+  const now = currentLanguage();
+  document.documentElement.lang = now;
+  language.lang = now === "en" ? "ru" : "en";
+  language.textContent = now === "en" ? "Русский" : "English";
+}
+showLanguage();
+language.onclick = () => {
+  setLanguage(currentLanguage() === "en" ? "ru" : "en");
+  showLanguage();
+};
+
 const theme = document.querySelector<HTMLButtonElement>("#theme")!;
 function applyTheme(light: boolean) {
   document.documentElement.classList.toggle("light", light);
-  theme.textContent = light ? "Dark theme" : "Light theme";
+  say(theme, () => t(light ? "Dark theme" : "Light theme"));
 }
 applyTheme(localStorage.getItem("studio-theme") === "light");
 theme.onclick = () => {

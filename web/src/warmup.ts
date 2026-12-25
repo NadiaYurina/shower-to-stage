@@ -1,4 +1,5 @@
 import "./warmup.css";
+import { english, known, localize, say, t as translate, trouble, type Key } from "./i18n";
 import { Mic } from "./mic";
 import { noteName } from "./song";
 
@@ -33,12 +34,15 @@ function home() {
     <div class="wu-head"><h2>Warm up</h2><span id="wu-history"></span></div>
     <p>Pick a routine and sing along. No microphone or scores.</p>
     <div class="wu-programs">${programs.map(([name,min],i)=>`
-      <button data-program="${i}"><strong>${name}</strong><span>${min} min　▶</span></button>`).join("")}</div>
+      <button data-program="${i}"><strong>${name}</strong><span>${min} <span>min</span>　▶</span></button>`).join("")}</div>
     <h3>Practice</h3><p>Choose one exercise for a minute of focused practice.</p>
     <div class="wu-list">${drills.map(([name,,notes],i)=>`
       <button data-drill="${i}"><svg width="64" height="32" aria-hidden="true">${notes.map((n,j)=>
         `<rect x="${j*64/notes.length}" y="${24-n*3}" width="${60/notes.length-1}" height="5" rx="2"/>`).join("")}</svg>${name}</button>`).join("")}</div>`;
-  get("history").textContent = localStorage.getItem("wu-last") || "";
+  localize(root);
+  // Kept in English, so that it can be shown in either language.
+  const last = localStorage.getItem("wu-last") || "";
+  say(get("history"), () => known(last));
   root.querySelectorAll<HTMLButtonElement>("[data-program]").forEach(b=>b.onclick=()=>{
     const [name,,ids] = programs[Number(b.dataset.program)];
     setup(name,ids,false);
@@ -49,10 +53,10 @@ function home() {
   });
 }
 
-function setup(name:string, ids:readonly number[], practice:boolean) {
+function setup(name:Key, ids:readonly number[], practice:boolean) {
   cleanup();
   root.innerHTML = `
-    <div class="wu-head"><button class="quiet" id="wu-back">← Warm up</button><b>${name} · ${ids.length} min</b></div>
+    <div class="wu-head"><button class="quiet" id="wu-back">← Warm up</button><b><span>${name}</span> · ${ids.length} <span>min</span></b></div>
     <progress id="wu-progress" value="0" max="${ids.length*60}"></progress>
     <div class="wu-stage">
       <div class="wu-head"><h2 id="wu-title"></h2><b id="wu-time"></b></div>
@@ -67,7 +71,8 @@ function setup(name:string, ids:readonly number[], practice:boolean) {
       <button id="wu-start">Start</button><button class="quiet" id="wu-next">Skip</button>
     </div>
     <p>Adjust the starting note to suit your voice. Stop if singing hurts or your voice feels tired.</p>
-    <p>${ids.map(i=>drills[i][0]).join("　·　")}</p>`;
+    <p>${ids.map(i=>`<span>${drills[i][0]}</span>`).join("　·　")}</p>`;
+  localize(root);
   root.scrollIntoView({block:"start"});
   const canvas=get("track") as HTMLCanvasElement;
   const pen=canvas.getContext("2d")!;
@@ -87,7 +92,7 @@ function setup(name:string, ids:readonly number[], practice:boolean) {
     pitch=null;
     lastCue=-1;
     if(micBox) micBox.disabled=false;
-    start.textContent="Resume";
+    say(start,()=>translate("Resume"));
   }
   cleanup=stop;
   get("back").onclick=()=>{home();root.scrollIntoView()};
@@ -106,11 +111,13 @@ function setup(name:string, ids:readonly number[], practice:boolean) {
   function draw(){
     if(elapsed>=total){
       stop();
-      const result=practice && samples ? ` · ${Math.round(100*hits/samples)}% of detected pitch within half a semitone` : "";
-      const summary=name+" complete"+result;
+      const summary=practice && samples ?
+        english("{drill} complete · {n}% of detected pitch within half a semitone",{drill:name,n:Math.round(100*hits/samples)}) :
+        english("{drill} complete",{drill:name});
       localStorage.setItem("wu-last",summary);
       root.innerHTML='<h2>Session complete</h2><p></p><button id="wu-again">Repeat</button> <button class="quiet" id="wu-back">All exercises</button>';
-      root.querySelector("p")!.textContent=summary;
+      localize(root);
+      say(root.querySelector("p")!,()=>known(summary));
       get("again").onclick=()=>setup(name,ids,practice);
       get("back").onclick=home;
       return;
@@ -145,16 +152,17 @@ function setup(name:string, ids:readonly number[], practice:boolean) {
       osc.connect(gain).connect(guide);
       osc.start();osc.stop(now+duration);
     }
-    get("title").textContent=title;
-    get("tip").textContent=tip;
+    say(get("title"),()=>translate(title));
+    say(get("tip"),()=>translate(tip));
     get("key").textContent=noteName(key);
-    get("time").textContent=`Round ${round+1}/4 · ${Math.ceil(total-elapsed)} s left`;
+    const left=Math.ceil(total-elapsed);
+    say(get("time"),()=>translate("Round {n}/4 · {left} s left",{n:round+1,left}));
     (get("progress") as HTMLProgressElement).value=elapsed;
     get("next").hidden=elapsed>=total-60;
-    const phase=!ctx?"Ready":listen?"Listen":t<6?"Breathe in":singing?"Sing along":"Rest";
-    if(get("phase").textContent!==phase)get("phase").textContent=phase;
+    const phase:Key=!ctx?"Ready":listen?"Listen":t<6?"Breathe in":singing?"Sing along":"Rest";
+    say(get("phase"),()=>translate(phase));
     const live=singing&&ctx&&pitch!==null&&ctx.currentTime-heard<.2?pitch:null;
-    get("feedback").textContent=live===null?noteName(base):Math.abs(live-target)<=.5?"On pitch":live>target?"Sing lower":"Sing higher";
+    say(get("feedback"),live===null?noteName(base):()=>translate(Math.abs(live-target)<=.5?"On pitch":live>target?"Sing lower":"Sing higher"));
     const style=getComputedStyle(root);
     pen.clearRect(0,0,1000,180);
     pen.fillStyle=style.getPropertyValue("--voice");
@@ -185,19 +193,19 @@ function setup(name:string, ids:readonly number[], practice:boolean) {
     if(ctx)frame=requestAnimationFrame(tick);
   }
   start.onclick=async()=>{
-    if(ctx){stop();draw();get("phase").textContent="Paused";return}
+    if(ctx){stop();draw();say(get("phase"),()=>translate("Paused"));return}
     const audio=ctx=new AudioContext();
     guide=audio.createGain();
     guide.connect(audio.destination);
     keys=audio.createPeriodicWave(new Float32Array(7),new Float32Array([0,1,.48,.21,.08,.04,.02]));
-    start.textContent="Pause";
+    say(start,()=>translate("Pause"));
     if(micBox)micBox.disabled=true;
     try{
       await audio.resume();
       if(audio!==ctx)return;
       if(micBox?.checked){
-        get("phase").textContent="Waiting for microphone…";
-        mic=new Mic(audio,guide,p=>{pitch=p.midi;heard=p.time},()=>{stop();get("phase").textContent="Microphone disconnected"});
+        say(get("phase"),()=>translate("Waiting for microphone…"));
+        mic=new Mic(audio,guide,p=>{pitch=p.midi;heard=p.time},()=>{stop();say(get("phase"),()=>translate("Microphone disconnected."))});
         if(!await mic.start()||ctx!==audio)return;
       }
       origin=audio.currentTime-elapsed;
@@ -206,7 +214,7 @@ function setup(name:string, ids:readonly number[], practice:boolean) {
       if(ctx!==audio)return;
       stop();
       if(micBox)micBox.checked=false;
-      get("phase").textContent=(error as Error).message;
+      say(get("phase"),trouble(error));
     }
   };
   draw();
@@ -215,5 +223,5 @@ home();
 window.addEventListener("hashchange",()=>{if(location.hash!=="#/warm-up")home()});
 window.addEventListener("pagehide",home);
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden && get("start")?.textContent==="Pause") get("start").click();
+  if(document.hidden && get("start")?.textContent===translate("Pause")) get("start").click();
 });

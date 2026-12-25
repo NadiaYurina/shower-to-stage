@@ -1,6 +1,9 @@
+import type { Key } from "./i18n.ts";
+
+type Stop = { name:Key, x:number, y:number, low:number, high:number, length:number };
 export const clamp = (x:number) => Math.min(1,Math.max(0,x));
 
-export function route(random=Math.random) {
+export function route(random=Math.random):Stop[] {
   const offset=()=>Math.round(100*(random()-.5));
   const yarn=570+offset(), board=847+offset(), mouse=1060+offset();
   const swap=random()<.5;
@@ -27,7 +30,7 @@ function band(path:Route,index:number,progress:number) {
 }
 export function sneak(path:Route) {
   let index=0, progress=0, remaining=60, hearts=3, alarm=0, freeze=0;
-  let started=false, result="", steps=0;
+  let started=false, result:Key|""="", steps=0;
   return (dt:number, volume:number)=>{
     const segment=path[index];
     let event="";
@@ -68,7 +71,7 @@ export function sneak(path:Route) {
       if(!remaining && !result) result="Time’s up!";
     }
     const {low,high}=band(path,index,progress);
-    const hint=result || (!started?"Hum to sneak":freeze?"Caught!":volume>high?"Softer…":
+    const hint:Key=result || (!started?"Hum to sneak":freeze?"Caught!":volume>high?"Softer…":
       index>=6 && progress>0?"Jumping!":index===6 && volume<low?"Louder to jump":
       !volume?"Hum to move":volume<low?"A little louder":"Just right");
     return {index,progress,steps,remaining,hearts,alarm,freeze,started,result,event,low,high,hint,volume};

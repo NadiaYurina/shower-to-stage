@@ -1,11 +1,19 @@
 import { api, signedOut, type User } from "./api";
 import type { Entry } from "./catalog";
+import { known, say, t, trouble, type Key, type Words } from "./i18n";
 
 type Find = <T extends HTMLElement>(id: string) => T;
 type Person = Omit<User, "voices"> & { created: number };
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = ""): HTMLElementTagNameMap[K] {
   return Object.assign(document.createElement(tag), { textContent: text, className });
+}
+
+/** A button whose name follows the language. */
+function named(name: Key): HTMLButtonElement {
+  const button = make("button", "", "quiet");
+  say(button, () => t(name));
+  return button;
 }
 
 /** Admin section: songs, people and the key for the script. */
@@ -25,14 +33,15 @@ export class AdminPage {
     drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
     drop.addEventListener("dragleave", () => drop.classList.remove("over"));
     drop.addEventListener("drop", (event) => { event.preventDefault(); drop.classList.remove("over"); this.add([...event.dataTransfer?.files ?? []]); });
-    this.twice($<HTMLButtonElement>("token-new"), "The previous key will stop working. Create?", async () => {
+    this.twice($<HTMLButtonElement>("token-new"), "Create key", "The previous key will stop working. Create?", async () => {
       $("token").textContent = (await api<{ token: string }>("POST", "token", {})).token;
-      return "The key is shown only once, so save it.";
+      return () => t("The key is shown only once, so save it.");
     });
   }
 
   enter(songs: Entry[]): void {
-    this.$("admin-note").textContent = this.$("token").textContent = "";
+    say(this.$("admin-note"), "");
+    this.$("token").textContent = "";
     this.showSongs(songs);
     void this.act(async () => {
       this.showPeople(await api<Person[]>("GET", "users"));
@@ -41,9 +50,9 @@ export class AdminPage {
 
   showSongs(songs: Entry[]): void {
     this.$("admin-songs").replaceChildren(...songs.map(({ slug, title, artist, open }) => {
-      const row = make("li"), remove = make("button", "Delete", "quiet"), access = make("button", open ? "Close to guests" : "Open to guests", "quiet");
-      access.addEventListener("click", () => void this.act(async () => { await api("POST", `songs/${slug}`, { open: !open }); await this.changed(); return open ? `“${title}” now needs signing in.` : `“${title}” now plays without signing in.`; }));
-      this.twice(remove, "Really delete?", async () => { await api("DELETE", `songs/${slug}`); await this.changed(); return `“${title}” deleted.`; });
+      const row = make("li"), remove = named("Delete"), access = named(open ? "Close to guests" : "Open to guests");
+      access.addEventListener("click", () => void this.act(async () => { await api("POST", `songs/${slug}`, { open: !open }); await this.changed(); return () => t(open ? "“{title}” now needs signing in." : "“{title}” now plays without signing in.", { title }); }));
+      this.twice(remove, "Delete", "Really delete?", async () => { await api("DELETE", `songs/${slug}`); await this.changed(); return () => t("“{title}” deleted.", { title }); });
       row.append(make("span", `${artist} - ${title}`), access, remove);
       return row;
     }));
@@ -52,38 +61,44 @@ export class AdminPage {
   private showPeople(people: Person[]): void {
     const reload = async () => this.showPeople(await api<Person[]>("GET", "users"));
     this.$("admin-users").replaceChildren(...people.map(({ id, name, role }) => {
-      const row = make("li"), admin = role === "admin";
-      row.append(make("span", admin ? `${name}, admin` : name));
-      if (id === this.me.id) { row.append(make("small", "this is you")); return row; }
-      const change = make("button", admin ? "Make regular" : "Make admin", "quiet"), reset = make("button", "New password", "quiet"), remove = make("button", "Delete", "quiet");
-      this.twice(change, "Are you sure?", async () => { await api("POST", `users/${id}`, { role: admin ? "user" : "admin" }); await reload(); return `${name}: role changed.`; });
-      this.twice(reset, "The old one will stop working. Change?", async () => `${name}, new password: ${(await api<{ password: string }>("POST", `users/${id}/password`, {})).password}`);
-      this.twice(remove, "Really delete?", async () => { await api("DELETE", `users/${id}`); await reload(); return `${name}: account deleted.`; });
+      const row = make("li"), who = make("span"), you = make("small"), admin = role === "admin";
+      say(who, admin ? () => t("{name}, admin", { name }) : name);
+      say(you, () => t("this is you"));
+      row.append(who);
+      if (id === this.me.id) { row.append(you); return row; }
+      const rights: Key = admin ? "Make regular" : "Make admin", change = named(rights), reset = named("New password"), remove = named("Delete");
+      this.twice(change, rights, "Are you sure?", async () => { await api("POST", `users/${id}`, { role: admin ? "user" : "admin" }); await reload(); return () => t("{name}: role changed.", { name }); });
+      this.twice(reset, "New password", "The old one will stop working. Change?", async () => {
+        const { password } = await api<{ password: string }>("POST", `users/${id}/password`, {});
+        return () => t("{name}, new password: {password}", { name, password });
+      });
+      this.twice(remove, "Delete", "Really delete?", async () => { await api("DELETE", `users/${id}`); await reload(); return () => t("{name}: account deleted.", { name }); });
       row.append(change, reset, remove);
       return row;
     }));
   }
 
   /** A dangerous action takes a second click on the same button. */
-  private twice(button: HTMLButtonElement, question: string, work: () => Promise<string>): void {
-    const name = button.textContent!;
+  private twice(button: HTMLButtonElement, name: Key, question: Key, work: () => Promise<Words>): void {
     let timer = 0;
-    const calm = () => { clearTimeout(timer); timer = 0; button.textContent = name; };
+    const calm = () => { clearTimeout(timer); timer = 0; say(button, () => t(name)); };
     button.addEventListener("click", () => {
-      if (!timer) { button.textContent = question; timer = window.setTimeout(calm, 4000); return; }
+      if (!timer) { say(button, () => t(question)); timer = window.setTimeout(calm, 4000); return; }
       calm();
       void this.act(work);
     });
   }
 
-  private async act(work: () => Promise<string | void>): Promise<void> {
-    try { this.$("admin-note").textContent = await work() ?? ""; } catch (error) { this.$("admin-note").textContent = (error as Error).message; }
+  private async act(work: () => Promise<Words | void>): Promise<void> {
+    const note = this.$("admin-note");
+    try { say(note, await work() ?? ""); } catch (error) { say(note, trouble(error)); }
   }
 
   /** Songs go one at a time: this shows the progress and does not clog the network. */
   private add(files: File[]): void {
     for (const file of files) {
-      const row = make("li"), state = make("span", "waiting");
+      const row = make("li"), state = make("span");
+      say(state, () => t("waiting"));
       row.append(make("span", file.name), state);
       this.$("upload-list").append(row);
       this.queue = this.queue.then(() => this.send(file, row, state, false));
@@ -94,18 +109,19 @@ export class AdminPage {
     const { status, answer } = await new Promise<{ status: number; answer: { error?: string; title?: string } }>((done) => {
       // fetch does not show how much has been sent.
       const request = new XMLHttpRequest(), finish = () => done({ status: request.status, answer: parse(request.responseText) });
-      request.upload.addEventListener("progress", ({ loaded, total }) => { state.textContent = loaded < total ? `${Math.round((loaded / total) * 100)}%` : "checking"; });
+      request.upload.addEventListener("progress", ({ loaded, total }) => { say(state, loaded < total ? `${Math.round((loaded / total) * 100)}%` : () => t("checking")); });
       request.addEventListener("load", finish);
       request.addEventListener("error", finish);
       request.open("POST", `/api/songs${replace ? "?replace=1" : ""}`);
       request.setRequestHeader("Content-Type", "application/zip");
       request.send(file);
     });
-    state.textContent = status === 201 ? "in the catalog" : status === 401 ? signedOut() : answer.error ?? "the server did not answer, try again";
+    const outcome = status === 201 ? "in the catalog" : status === 401 ? signedOut() : answer.error ?? "the server did not answer, try again";
+    say(state, () => known(outcome));
     if (status === 201) await this.changed();
     if (status !== 409) return;
-    const button = make("button", "Replace", "quiet");
-    button.addEventListener("click", () => { button.remove(); state.textContent = "waiting"; this.queue = this.queue.then(() => this.send(file, row, state, true)); });
+    const button = named("Replace");
+    button.addEventListener("click", () => { button.remove(); say(state, () => t("waiting")); this.queue = this.queue.then(() => this.send(file, row, state, true)); });
     row.append(button);
   }
 }

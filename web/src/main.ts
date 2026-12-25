@@ -3,6 +3,7 @@ import { type Session, showAccount, signForm } from "./account";
 import { AdminPage } from "./admin";
 import { api, signedOut, type User } from "./api";
 import { Catalog } from "./catalog";
+import { english, known, say, t, trouble, type Key, type Words } from "./i18n";
 import { KeyError, transpose } from "./key";
 import { drawOverview, Lane, voiceColor, type Singer } from "./lane";
 import { log } from "./log";
@@ -24,7 +25,7 @@ const micButton = $<HTMLButtonElement>("mic");
 const delayInput = $<HTMLInputElement>("delay");
 
 const player = new Player();
-const mic = new Mic(player.ctx, player.output, onPitch, () => micChanged("The microphone was disconnected."));
+const mic = new Mic(player.ctx, player.output, onPitch, () => micChanged(() => t("The microphone was disconnected.")));
 /** The song as it was recorded; song is the same one in the chosen key. */
 let original: Song | null = null;
 let song: Song | null = null;
@@ -118,7 +119,7 @@ function showScore(): void {
   scoredAt = performance.now();
   tuneDelay();
   const score = take?.score() ?? null;
-  setText($("score"), score === null ? "" : `In tune ${Math.round(score * 100)}%`);
+  say($("score"), score === null ? "" : () => t("In tune {n}%", { n: Math.round(score * 100) }));
 }
 
 function frame(): void {
@@ -131,7 +132,7 @@ function frame(): void {
     drawLyrics(now);
     setText($("clock"), `${Math.floor(now / 60)}:${String(Math.floor(now % 60)).padStart(2, "0")}`);
     showPlay();
-    if (recorder) setText($("record-time"), player.playing || recorder.duration ? `${Math.floor(recorder.duration / 60)}:${String(Math.floor(recorder.duration % 60)).padStart(2, "0")}` : "starts with the song");
+    if (recorder) say($("record-time"), player.playing || recorder.duration ? `${Math.floor(recorder.duration / 60)}:${String(Math.floor(recorder.duration % 60)).padStart(2, "0")}` : () => t("starts with the song"));
   }
 }
 
@@ -142,7 +143,7 @@ function setText(element: HTMLElement, value: string): void {
 }
 
 function showPlay(): void {
-  if (song) setText(playButton, player.playing ? "Pause" : "Play");
+  if (song) say(playButton, () => t(player.playing ? "Pause" : "Play|song"));
 }
 
 /** An error in one frame must not stop the whole page. */
@@ -165,13 +166,14 @@ function clear(): number {
   slug = "";
   takes.belong("");
   playButton.disabled = true;
-  playButton.textContent = "Loading";
+  say(playButton, () => t("Loading"));
   original = song = take = null;
   showMic();
   player.pause();
   showKey();
-  $("title").textContent = "Loading…";
-  $("artist").textContent = $("credit").textContent = "";
+  say($("title"), () => t("Loading…"));
+  $("artist").textContent = "";
+  say($("credit"), "");
   return ++opening;
 }
 
@@ -183,7 +185,7 @@ async function open(chosen: string): Promise<void> {
     const loaded: Song = await fetchSong(chosen);
     // Another song may have been chosen while this one was loading.
     if (id !== opening) return;
-    if (loaded.format !== SONG_FORMAT) throw new Error("it was prepared by an old version, run prepare.sh again");
+    if (loaded.format !== SONG_FORMAT) throw new Error(english("it was prepared by an old version, run prepare.sh again"));
     const current = await player.load(`/songs/${chosen}/vocals.${loaded.audio ?? "flac"}`, `/songs/${chosen}/instrumental.${loaded.audio ?? "flac"}`);
     if (!current || id !== opening) return;
     slug = chosen;
@@ -195,20 +197,21 @@ async function open(chosen: string): Promise<void> {
     if (id === opening) fail(error);
     return;
   }
-  $("title").textContent = document.title = song.title;
+  document.title = song.title;
+  say($("title"), song.title);
   $("artist").textContent = song.artist;
   const duet = song.voices.length > 1;
   $("line").classList.toggle("duet", duet);
   $("singers").replaceChildren(...(duet ? song.voices : []).map(({ name }, n) => {
     const item = document.createElement("button");
     item.textContent = name;
-    item.title = "Sing this voice";
+    say(item, () => t("Sing this voice"), "title");
     item.style.setProperty("--singer", voiceColor([n]));
     item.addEventListener("click", () => follow(n));
     return item;
   }));
   follow(voice);
-  $("credit").textContent = song.credit;
+  say($("credit"), song.credit);
   playButton.disabled = false;
   showMic();
 }
@@ -218,9 +221,9 @@ async function fetchSong(chosen: string): Promise<Song> {
   if (response.status === 401) {
     // The answer may be late: the guest is already back in the catalog or in another song.
     if (!me && location.hash === `#${chosen}`) askToSignIn("Sign in to open this song.", chosen);
-    throw new Error(me ? signedOut() : "sign in first");
+    throw new Error(me ? signedOut() : english("sign in first"));
   }
-  if (!response.ok) throw new Error("there is no such song, go back to the catalog");
+  if (!response.ok) throw new Error(english("there is no such song, go back to the catalog"));
   return response.json();
 }
 
@@ -257,7 +260,7 @@ function setKey(key: number): void {
 function keyBroken(): void {
   setKey(0);
   showPlay();
-  $("credit").textContent = "Could not change the key, so the original one is kept. Press Play.";
+  say($("credit"), () => t("Could not change the key, so the original one is kept. Press Play."));
 }
 
 function showKey(): void {
@@ -275,7 +278,7 @@ function showKey(): void {
 function showRecord(): void {
   recordButton.hidden = mic.state !== "on";
   recordButton.disabled = leaving || !song;
-  setText(recordButton, recorder ? "Stop recording" : "Record");
+  say(recordButton, () => t(recorder ? "Stop recording" : "Record"));
   recordButton.setAttribute("aria-pressed", String(recorder !== null));
 }
 
@@ -309,7 +312,7 @@ function stopRecording(): void {
   const done = recorder, notes = sung;
   recorder = sung = null;
   showRecord();
-  setText($("record-time"), "");
+  say($("record-time"), "");
   if (!done || !notes || !song) return;
   const now = player.ctx.currentTime;
   done.finish(now);
@@ -336,7 +339,7 @@ function follow(n: number): void {
 
 function setDelay(ms: number): void {
   delayInput.value = String(ms);
-  $("delay-value").textContent = `${delayInput.value} ms`;
+  say($("delay-value"), () => t("{n} ms", { n: delayInput.value }));
   take?.setDelay(Number(delayInput.value) / 1000);
 }
 
@@ -361,7 +364,8 @@ function setVocals(value: string): void {
 
 /** The button can always turn the microphone off, even while the song is loading or failed to open. */
 function showMic(): void {
-  micButton.textContent = { off: "Sing", pending: "Cancel", on: "Stop singing" }[mic.state];
+  const names: Record<Mic["state"], Key> = { off: "Sing", pending: "Cancel", on: "Stop singing" };
+  say(micButton, () => t(names[mic.state]));
   micButton.setAttribute("aria-pressed", String(mic.state === "on"));
   micButton.disabled = leaving || (mic.state === "off" && !song);
   $("delay-label").hidden = $("cancel-label").hidden = mic.state !== "on";
@@ -369,7 +373,7 @@ function showMic(): void {
 }
 
 /** The microphone turned on or off: the singer's voice gives way to the person and comes back. */
-function micChanged(hint = ""): void {
+function micChanged(hint: Words = ""): void {
   player.setMono(mic.state === "on");
   const vocals = $<HTMLInputElement>("vocals");
   if (mic.state === "on") {
@@ -384,7 +388,7 @@ function micChanged(hint = ""): void {
     if (vocalsBefore !== null && vocals.value === "0") setVocals(vocalsBefore);
     vocalsBefore = null;
   }
-  $("hint").textContent = hint;
+  say($("hint"), hint);
   showMic();
 }
 
@@ -402,17 +406,18 @@ async function toggleMic(): Promise<void> {
   if (mic.state !== "off") return micOff();
   try {
     const started = mic.start();
-    micChanged("Allow access to the microphone.");
+    micChanged(() => t("Allow access to the microphone."));
     if (!(await started)) return;
   } catch (error) {
-    return micChanged(message(error));
+    return micChanged(trouble(error));
   }
   delayByHand = false;
   measuredBefore = null;
   setDelay(Math.round((player.outputDelay + mic.delay) * 200) * 5);
-  micChanged(mic.processed
+  const advice: Key = mic.processed
     ? "The browser processes the microphone as for a call, so the line may drop out."
-    : "Headphones are optional: the music is removed from the microphone. It takes a few seconds to get used to the room.");
+    : "Headphones are optional: the music is removed from the microphone. It takes a few seconds to get used to the room.";
+  micChanged(() => t(advice));
 }
 micButton.addEventListener("click", () => void toggleMic());
 $<HTMLInputElement>("cancel").addEventListener("change", (event) => {
@@ -451,11 +456,11 @@ $("key-up").addEventListener("click", () => setKey(player.key + 1));
 $("key-reset").addEventListener("click", () => setKey(0));
 
 player.onKeyBroken = keyBroken;
-player.onInterrupted = () => { showPlay(); $("credit").textContent = "The browser interrupted the sound. Press Play again."; };
+player.onInterrupted = () => { showPlay(); say($("credit"), () => t("The browser interrupted the sound. Press Play again.")); };
 
 async function toggle(): Promise<void> {
   log("click", () => player.snapshot());
-  $("credit").textContent = song?.credit ?? "";
+  say($("credit"), song?.credit ?? "");
   // We change the text right away: Safari does not draw frames when covered by another window.
   if (player.playing) {
     player.pause();
@@ -472,7 +477,7 @@ async function toggle(): Promise<void> {
 
 function notPlaying(error: unknown): void {
   if (error instanceof KeyError) return keyBroken();
-  $("credit").textContent = message(error);
+  say($("credit"), trouble(error));
   showPlay();
 }
 
@@ -495,21 +500,20 @@ for (const [id, channel] of [["vocals", 0], ["music", 1]] as const) {
   apply();
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 function fail(error: unknown): void {
-  $("title").textContent = `Could not open the song: ${message(error)}`;
-  playButton.textContent = "Play";
+  const why = error instanceof Error ? error.message : String(error);
+  say($("title"), () => t("Could not open the song: {why}", { why: known(why) }));
+  say(playButton, () => t("Play|song"));
 }
 const catalog = new Catalog($<HTMLInputElement>("search"), $("list"), $("found"), $("favorites"));
 /** The song was opened from the voice matching: which key to sing in and whose part. */
 let wish: { slug: string; key: number; voice: number } | null = null;
 const refresh = () => catalog.refresh().catch((error) => catalog.fail(error));
-const session = await api<Session>("GET", "me").catch((error) => { $("fatal").textContent = message(error); throw error; });
+const session = await api<Session>("GET", "me").catch((error) => { say($("fatal"), trouble(error)); throw error; });
 /** Who is signed in. A guest sees the catalog and sings open songs; what is kept on the server needs an account. */
 let me: User | null = null, adminPage: AdminPage | null = null;
 /** What the guest was doing when asked to sign in: they go on from there. */
-let after: { why: string; address: string; star?: string; favorites?: boolean } = { why: "", address: "" };
+let after: { why: Key | ""; address: string; star?: string; favorites?: boolean } = { why: "", address: "" };
 const voicePage = new VoicePage($, player, () => catalog.songs, (chosen) => { wish = chosen; }, []);
 const showSign = signForm($, session, (user) => {
   welcome(user);
@@ -528,7 +532,7 @@ function welcome(user: User): void {
   if (user.role === "admin") adminPage = new AdminPage($, user, refresh);
 }
 
-function askToSignIn(why: string, address: string, then: { star?: string; favorites?: boolean } = {}): void {
+function askToSignIn(why: Key | "", address: string, then: { star?: string; favorites?: boolean } = {}): void {
   after = { why, address, ...then };
   location.replace("#/sign");
 }
@@ -537,7 +541,7 @@ async function setFavorite(chosen: string, on: boolean): Promise<void> {
   try {
     catalog.setFavorites((await api<{ favorites: string[] }>("POST", "me/favorites", { slug: chosen, on })).favorites);
   } catch (error) {
-    $("found").textContent = message(error);
+    say($("found"), trouble(error));
   }
 }
 catalog.onStar = (chosen, on) => { if (me) void setFavorite(chosen, on); else askToSignIn("Sign in to keep favorites.", "", { star: chosen }); };
@@ -565,7 +569,7 @@ function route(): void {
   // There is nothing to sing in the catalog: the microphone must not stay on.
   if (mic.state !== "off") void toggleMic();
   clear();
-  document.title = testing ? "Your voice" : managing ? "Songs and people" : signing ? "Sign in" : "Shower to Stage";
+  document.title = testing ? t("Your voice") : managing ? t("Songs and people") : signing ? t("Sign in|title") : "Shower to Stage";
   if (signing) return showSign(after.why);
   // Back in the catalog, the reason to sign in is forgotten.
   after = { why: "", address: "" };

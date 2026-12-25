@@ -1,3 +1,4 @@
+import { english, say, t, trouble, type Key } from "./i18n.ts";
 import type { SongVoice } from "./range";
 
 export interface Entry { slug: string; title: string; artist: string; voices?: SongVoice[]; /** Plays without signing in. */ open?: boolean }
@@ -37,7 +38,7 @@ export class Catalog {
   /** Reloads the catalog: new songs appear by themselves. */
   async refresh(): Promise<void> {
     const response = await fetch("/api/songs");
-    if (!response.ok) throw new Error("The catalog is not responding, retrying in a few seconds.");
+    if (!response.ok) throw new Error(english("The catalog is not responding, retrying in a few seconds."));
     const songs: Entry[] = await response.json();
     songs.sort((a, b) => a.artist.localeCompare(b.artist, "ru") || a.title.localeCompare(b.title, "ru"));
     // An extra redraw would disrupt a click or keyboard selection.
@@ -63,7 +64,7 @@ export class Catalog {
   }
 
   fail(error: unknown): void {
-    if (!this.loaded) this.note.textContent = error instanceof Error ? error.message : String(error);
+    if (!this.loaded) say(this.note, trouble(error));
   }
 
   private show(): void {
@@ -74,20 +75,25 @@ export class Catalog {
       name.textContent = title;
       by.textContent = artist;
       link.append(name, by);
-      if (this.guest && !open) link.append(Object.assign(document.createElement("em"), { textContent: "Sign in to sing" }));
+      if (this.guest && !open) {
+        const closed = document.createElement("em");
+        say(closed, () => t("Sign in to sing"));
+        link.append(closed);
+      }
       const card = document.createElement("div"), star = document.createElement("button"), on = this.favorites.has(slug);
       star.className = "star";
       star.textContent = on ? "★" : "☆";
-      star.setAttribute("aria-label", `Favorite: ${title}`);
+      say(star, () => t("Favorite: {title}", { title }), "aria-label");
       star.setAttribute("aria-pressed", String(on));
       star.addEventListener("click", () => this.onStar(slug, !on));
       card.append(link, star);
       return card;
     }));
     this.list.classList.toggle("no-favorites", this.filtered && !this.favorites.size);
-    this.note.textContent = !this.songs.length ? "No songs yet: an admin will add the first one."
+    const all = this.songs.length, n = found.length, note: Key = !all ? "No songs yet: an admin will add the first one."
       : this.filtered && !this.favorites.size ? "No favorites yet: click ☆ next to a song."
-      : !found.length ? "Nothing found. Try part of the title or the artist's name."
-      : found.length < this.songs.length ? `Found: ${found.length} of ${this.songs.length}` : `Songs: ${found.length}`;
+      : !n ? "Nothing found. Try part of the title or the artist's name."
+      : n < all ? "Found: {n} of {all}" : "Songs: {n}";
+    say(this.note, () => t(note, { n, all }));
   }
 }
