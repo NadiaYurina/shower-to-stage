@@ -1,5 +1,5 @@
 import { Mic } from "./mic";
-import { route, sneak, softVolume, softThreshold } from "./sneak";
+import { route, sneak, softInput, softThreshold, softClarity } from "./sneak";
 import { loadRoom, roomView } from "./room";
 
 const byId=(id:string)=>document.getElementById("sneak-"+id)!;
@@ -17,22 +17,11 @@ async function start() {
   const bus=ctx.createGain();
   bus.connect(ctx.destination);
   let frame=0, paused=false, finished=false, previous=0;
-  let last=-1, level=0, reference=0, volume=0;
-  const samples:number[]=[];
+  let input=softInput(), volume=0, listening=false;
   const path=route(), advance=sneak(path), draw=roomView(canvas,path);
   const mic=new Mic(ctx,bus,p=>{
-    if(paused) return;
-    if(p.midi===null) {
-      if(!reference && p.time-last>.08) samples.length=0;
-      return;
-    }
-    last=p.time;
-    level=p.level;
-    if(!reference) {
-      samples.push(level);
-      if(samples.length===15) reference=samples.sort((a,b)=>a-b)[7];
-    }
-  },()=>closeGame("Microphone disconnected."),softThreshold);
+    if(listening && !paused) input.push(p.time,p.level,p.midi!==null);
+  },()=>closeGame("Microphone disconnected."),softThreshold,softClarity);
   function release() {
     cancelAnimationFrame(frame);
     mic.stop();
@@ -89,7 +78,7 @@ async function start() {
     closeGame((error as Error).message);
     return;
   }
-  play("purr");
+  listening=true;
   previous=ctx.currentTime;
   pause.hidden=false;
   pause.onclick=async()=>{
@@ -105,7 +94,7 @@ async function start() {
       } else {
         await ctx.resume();
         if(cleanup!==release || !await mic.start()) return;
-        last=-1;
+        input=softInput();
         volume=0;
         previous=ctx.currentTime;
         tick();
@@ -120,20 +109,19 @@ async function start() {
     if(cleanup!==release || paused || finished) return;
     const now=ctx.currentTime, dt=now-previous;
     previous=now;
-    // Calibrate against the first comfortable hum. Pitch never affects movement.
-    const live=reference>0 && now-last<.11;
-    const target=live ? softVolume(level,reference) : 0;
-    volume=live ? volume+(target-volume)*(1-Math.exp(-13*dt)) : 0;
-    const s=advance(dt,volume);
+    const target=input.read(now);
+    volume=target ? volume+(target-volume)*(1-Math.exp(-22*dt)) : 0;
+    const s=advance(input.ready?dt:0,volume);
     draw(s,now);
     if(s.event) play(s.event);
+    if(s.event==="win") play("purr");
     byId("hearts").textContent="♥".repeat(s.hearts)+"♡".repeat(3-s.hearts);
     const left=Math.ceil(s.remaining);
-    byId("time").textContent=left===60?"01:00":"00:"+String(left).padStart(2,"0");
+    byId("time").textContent="00:"+String(left).padStart(2,"0");
     zone.style.left=s.low*100+"%";
     zone.style.width=(s.high-s.low)*100+"%";
     dot.style.left=volume*100+"%";
-    const hint=s.started && !s.result ? path[s.index].name+" · "+s.hint : s.hint;
+    const hint=!input.ready ? "Stay quiet for a moment…" : s.started && !s.result ? path[s.index].name+" · "+s.hint : s.hint;
     if(status.textContent!==hint) status.textContent=hint;
     if(s.result) {
       finished=true;
