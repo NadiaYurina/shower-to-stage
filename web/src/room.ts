@@ -57,17 +57,17 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
     c.drawImage(room,0,0);
     const awake=s.freeze>0 || s.hearts===0;
     const alert=awake?2:s.alarm>.4?1:0;
-    oval(802,363,228,23,"#32152c70");
-    sprite(alert,800,374,460);
+    oval(802,365,193,19,"#32152c70");
+    sprite(alert,800,374,390);
     c.fillStyle=alert?"#fff1c8":"#fff0cb";
     c.textAlign="center";
     c.font="bold 54px Georgia";
     c.shadowColor="#45213c";
     c.shadowBlur=9;
-    if(alert) c.fillText(awake?"!":"?",1080,144);
+    if(alert) c.fillText(awake?"!":"?",1038,176);
     else for(let j=0;j<3;j++) {
       c.font="italic bold "+(48-j*8)+"px Georgia";
-      c.fillText("Z",1052+38*j,153-24*j+6*Math.sin(time*2-j));
+      c.fillText("Z",1018+38*j,187-24*j+6*Math.sin(time*2-j));
     }
     c.shadowBlur=0;
     const board=path[3].x;
