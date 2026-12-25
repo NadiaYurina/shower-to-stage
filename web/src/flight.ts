@@ -118,6 +118,8 @@ export function landscape(canvas: HTMLCanvasElement) {
       c.fill();
     }
     c.rotate(-.27*leap*(1-2*wrapped));
+    // Keep the white bib and socks legible against the sunset.
+    c.filter="contrast(1.13) saturate(.85) brightness(1.04)";
     c.drawImage(kitten,left,top,595,feet-top+5,
       (left-anchor)*factor,(top-feet)*factor,595*factor,(feet-top+5)*factor);
     c.restore();
