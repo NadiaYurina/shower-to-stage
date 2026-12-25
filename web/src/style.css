@@ -292,3 +292,16 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 #choir-controls:not(:has(button:not([hidden]))):has(span:empty) { display:none; }
 #choir-controls:not(:has(span:empty)) { margin:12px 0; }
 #choir-status { flex:1 1 155px; }
+/* The lane never collapses: in a short window the page scrolls instead. */
+#page main { min-height: 150px; }
+/* A phone: the singing lane keeps its own height, and the settings scroll below it. */
+@media (max-width: 600px), (max-height: 500px) {
+  body:has(#page:not([hidden])) { height: auto; min-height: 100dvh; }
+  #page main { flex: none; height: clamp(170px, 42dvh, 420px); }
+  #page header { gap: 10px; }
+  #page header .back { padding: 8px 12px; }
+  #page h1 { font-size: 19px; }
+  #page footer { gap: 10px 12px; }
+  #page footer button { min-width: 0; padding: 9px 16px; }
+  #overview { flex-basis: 100%; }
+}
