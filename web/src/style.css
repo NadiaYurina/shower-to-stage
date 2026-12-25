@@ -310,3 +310,21 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
   #page footer button { min-width: 0; padding: 9px 16px; }
   #overview { flex-basis: 100%; }
 }
+
+#games:has(#laser-stage:not([hidden])) > section:not(#laser),
+#catalog:has(#laser-stage:not([hidden])) #cover,
+#games:has(#flight:not([hidden]), #choir-stage:not([hidden]), #bubble-stage:not([hidden]), #sneak-stage:not([hidden])) #laser { display:none }
+#laser-intro { display:flow-root; padding-bottom:24px; border-bottom:1px solid var(--grid); margin-bottom:22px }
+#laser-intro p { margin-bottom:28px }
+.laser-cat { float:right; width:clamp(120px,24vw,215px); aspect-ratio:1.04; margin-left:12px; background:url('./art/laser.webp') right center/264% auto no-repeat; position:relative }
+.laser-cat::after { content:""; position:absolute; right:8%; top:1%; width:7%; aspect-ratio:1; border-radius:50%; background:#ff524c; box-shadow:0 0 12px #ff3333 }
+#laser-stage { text-align:center; margin:auto; max-width:860px }
+#laser-stage canvas { display:block; margin:auto; width:min(100%,max(460px, (100dvh - 340px)*1.777)); border-radius:18px; background:center/cover url('./art/laser-room.webp') }
+#laser-stage p { margin:12px auto; line-height:1.4 }
+#laser-modes { display:flex; flex-wrap:wrap; gap:6px; justify-content:center }
+#laser-modes button { font-size:15px; padding:8px 12px; min-height:40px }
+#laser-hint { font-weight:700 }
+@media(max-width:540px) {
+  #laser-modes { display:grid; grid-template-columns:1fr 1fr }
+  #laser-modes button { padding:6px 2px; font-size:14px }
+}
