@@ -8,7 +8,8 @@ try {
  p.setDefaultTimeout(9000);
  p.on('pageerror',e=>{console.error(e);process.exitCode=1});
  await p.addInitScript(()=>{
-   navigator.mediaDevices.getUserMedia=async()=>{
+   // On the prototype: WebKit may collect navigator.mediaDevices together with what was put on it.
+   MediaDevices.prototype.getUserMedia=async()=>{
      const ctx=new AudioContext(), osc=ctx.createOscillator(), gain=ctx.createGain(), out=ctx.createMediaStreamDestination();
      gain.gain.value=0;
      osc.connect(gain).connect(out);
