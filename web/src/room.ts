@@ -99,7 +99,7 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
     const p=s.progress;
     const jump=s.index===6 && p>0;
     const {x,y:floor}=position(s.index,p);
-    const phase=s.steps/68;
+    const phase=s.steps/86;
     const lift=jump ? 4*p*(1-p) : 0;
     const y=floor-(jump ? lift*72 : 3*Math.sin(phase*2*Math.PI)**2);
     const frame=s.result || awake?7:jump?6:[3,4,5,4][Math.floor(phase*4)%4];
@@ -108,8 +108,13 @@ export function roomView(canvas:HTMLCanvasElement, path:Route) {
     c.translate(x,y);
     if(jump) c.rotate(-.30+.48*p);
     else if(frame!==7) c.rotate(.016*Math.sin(phase*4*Math.PI));
-    // Match shoulder height across the differently cropped walking poses.
-    sprite(frame,0,0,frame===7?176:frame===6?266:frame===5?269:250);
+    // Register the three poses at the eye and the floor using one pixel scale.
+    if(frame===7 || frame===6) sprite(frame,0,0,frame===7?176:266);
+    else {
+      const [sx,sy,w,h]=frames[frame];
+      const eye=[322,737,1163][frame-3], ground=[746,742,742][frame-3];
+      c.drawImage(cats,sx,sy,w,h,70+(sx-eye)*.65,(sy-ground)*.65,w*.65,h*.65);
+    }
     c.restore();
     if(s.result) {
       c.fillStyle="#2d1526ba";

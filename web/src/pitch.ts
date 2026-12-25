@@ -34,8 +34,10 @@ export class PitchTracker {
   private readonly sampleRate: number;
 
   private readonly minLevel: number;
+  private readonly minClarity: number;
 
-  constructor(sampleRate: number, minLevel = MIN_LEVEL) {
+  constructor(sampleRate: number, minLevel = MIN_LEVEL, minClarity = MIN_CLARITY) {
+    this.minClarity = minClarity;
     this.minLevel = minLevel;
     this.sampleRate = sampleRate;
   }
@@ -68,7 +70,7 @@ export class PitchTracker {
 
   private find(detector: PitchDetector<Float32Array>, samples: Float32Array): number | null {
     const [hz, clarity] = detector.findPitch(samples, this.sampleRate);
-    return clarity >= MIN_CLARITY && hz >= MIN_HZ && hz <= MAX_HZ ? toMidi(hz) : null;
+    return clarity >= this.minClarity && hz >= MIN_HZ && hz <= MAX_HZ ? toMidi(hz) : null;
   }
 }
 

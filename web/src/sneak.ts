@@ -1,9 +1,10 @@
 export const clamp = (x:number) => Math.min(1,Math.max(0,x));
 
-// Only this game listens down to about -76 dBFS. A hint of tone is still required.
-export const softThreshold=.00015;
+// Only this game listens down to about -94 dBFS. A hint of tone is still required.
+export const softThreshold=.00002;
+export const softClarity=.34;
 export function softVolume(level:number,reference:number) {
-  return Math.max(.04,clamp(.36+20*Math.log10(level/reference)/18));
+  return Math.max(.15,clamp(.36+20*Math.log10(level/reference)/24));
 }
 
 export function route(random=Math.random) {
@@ -11,15 +12,15 @@ export function route(random=Math.random) {
   const yarn=570+offset(), board=847+offset(), mouse=1060+offset();
   const swap=random()<.5;
   return [
-    {name:"Rug", x:170,y:744, low:.27, high:.59, length:7},
-    {name:swap?"Mouse":"Yarn", x:yarn-180,y:715, low:.20, high:.45, length:6},
-    {name:"Floor", x:yarn+45,y:576, low:.31, high:.65, length:6},
-    {name:"Loose board", x:board-110,y:712, low:.12, high:.34, length:4},
-    {name:swap?"Yarn":"Mouse", x:board+95,y:720, low:.19, high:.42, length:6},
-    {name:"Floor", x:mouse+78,y:619, low:.30, high:.63, length:4},
-    {name:"Jump", x:1235,y:653, low:.48, high:.75, length:3},
-    {name:"Cushion", x:1352,y:537, low:.28, high:.65, length:3},
-    {name:"Treats", x:1450,y:464, low:0, high:1, length:0}
+    {name:"Rug", x:170,y:744, low:.27, high:.59},
+    {name:swap?"Mouse":"Yarn", x:yarn-180,y:715, low:.20, high:.45},
+    {name:"Floor", x:yarn+45,y:576, low:.31, high:.65},
+    {name:"Loose board", x:board-110,y:712, low:.12, high:.34},
+    {name:swap?"Yarn":"Mouse", x:board+95,y:720, low:.19, high:.42},
+    {name:"Floor", x:mouse+78,y:619, low:.30, high:.63},
+    {name:"Jump", x:1235,y:653, low:.43, high:.75},
+    {name:"Cushion", x:1352,y:537, low:.28, high:.65},
+    {name:"Treats", x:1450,y:464, low:0, high:1}
   ];
 }
 export type Route=ReturnType<typeof route>;
@@ -32,15 +33,17 @@ function band(path:Route,index:number,progress:number) {
   };
 }
 export function sneak(path:Route) {
-  let index=0, progress=0, remaining=60, hearts=3, alarm=0, freeze=0;
+  let index=0, progress=0, remaining=30, hearts=3, alarm=0, freeze=0;
+  let speed=0;
   let started=false, result="", steps=0;
   return (dt:number, volume:number)=>{
     const segment=path[index];
     let event="";
     if(!result && (started || volume>0)) {
       started=true;
+      dt=Math.min(dt,remaining);
       remaining=Math.max(0,remaining-dt);
-      if(freeze>0) freeze=Math.max(0,freeze-dt);
+      if(freeze>0) { speed=0; freeze=Math.max(0,freeze-dt); }
       else {
         const limits=band(path,index,progress);
         const excess=volume-limits.high;
@@ -53,17 +56,22 @@ export function sneak(path:Route) {
           freeze=1.65;
           alarm=0;
           if(!hearts) result="The cat woke up!";
-        } else if(volume>0 || (index===6 && progress>0)) {
+        } else {
           const jump=index===6;
-          const pace=jump ? (progress>0 || volume>=limits.low ? 4 : 0) :
-            volume<limits.low ? .94*volume/limits.low :
-            volume>limits.high ? .38 : 1;
-          const move=dt*pace;
-          // Gait follows distance across the floor, independent of the frame rate.
           const next=path[index+1];
-          if(!jump) steps+=Math.hypot(next.x-segment.x,next.y-segment.y)*Math.min(move/segment.length,1-progress);
-          progress+=move/segment.length;
-          if(progress>=1) {
+          const distance=Math.hypot(next.x-segment.x,next.y-segment.y);
+          // A quiet sound still earns a full step. Ease into stops between breaths.
+          const target=!volume || jump ? 0 : excess>0 ? 48 : volume<limits.low ? 76 : 94;
+          speed+=(target-speed)*(1-Math.exp(-dt*12));
+          if(speed<.5) speed=0;
+          if(jump) {
+            if(progress>0 || volume>=limits.low) progress+=dt/.56;
+          } else {
+            const move=Math.min(speed*dt,distance*(1-progress));
+            steps+=move;
+            progress+=move/distance;
+          }
+          if(progress>=1-1e-8) {
             index++;
             progress=0;
             if(index===path.length-1) {
@@ -83,3 +91,34 @@ export function sneak(path:Route) {
   };
 }
 export type SneakState=ReturnType<ReturnType<typeof sneak>>;
+
+// Learn the room before the first hum. Ignore isolated pitch guesses in noise.
+export function softInput() {
+  let floor=0, reference=0, last=-1, target=0;
+  const noise:number[]=[], tones:number[]=[];
+  return {
+    get ready() { return floor>0; },
+    push(time:number,level:number,voiced:boolean) {
+      if(!floor) {
+        noise.push(level);
+        if(noise.length===60) floor=Math.max(softThreshold,noise.sort((a,b)=>a-b)[12]);
+        return;
+      }
+      if(!voiced || level<floor*1.14) {
+        if(!voiced && level<floor) floor=Math.max(softThreshold,floor*.9+level*.1);
+        return;
+      }
+      if(time-last>.115) tones.length=0;
+      last=time;
+      tones.push(level);
+      if(tones.length>9) tones.shift();
+      if(tones.length<4) return;
+      const median=[...tones].sort((a,b)=>a-b)[Math.floor(tones.length/2)];
+      if(!reference) reference=median;
+      // A loud first syllable must not lock out later, softer singing.
+      if(median<reference*.58) reference+=.12*(median-reference);
+      target=softVolume(median,reference);
+    },
+    read(now:number) { return tones.length>=4 && now-last<.16 ? target : 0; }
+  };
+}
