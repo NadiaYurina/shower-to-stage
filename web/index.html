@@ -49,6 +49,24 @@
       </aside>
       <section id="warmup" data-panel="/warm-up" hidden></section>
       <section id="games" data-panel="/games" hidden>
+        <section id="choir">
+          <div id="choir-intro">
+            <img src="/src/art/choir-cover.webp" width="240" height="160" alt="The ginger cat sings on a rooftop under a crescent moon" />
+            <h2>Rooftop Choir</h2>
+            <p>The cat sings a short tune, and you sing it back on “la”. Each tune you repeat lights up more windows in the town. First hold your own comfortable note: the cat sings in your key. Ten tunes, from one note to an arpeggio, and three hearts.</p>
+            <button id="choir-play">Play</button>
+          </div>
+          <div id="choir-stage" hidden>
+            <canvas width="1672" height="941" aria-label="Sing the cat's tune back to light up the lanterns"></canvas>
+            <span id="choir-hearts"></span><span id="choir-count"></span>
+            <strong id="choir-cue"></strong>
+          </div>
+          <div id="choir-controls">
+            <span role="status" id="choir-status"></span>
+            <button id="choir-again" hidden>Play again</button>
+            <button id="choir-stop" class="quiet" hidden>Stop</button>
+          </div>
+        </section>
         <section id="bubble">
           <div id="bubble-intro">
             <img src="/src/art/bubble-cover.webp" width="240" height="160" alt="A fluffy tabby blowing a soap bubble" />

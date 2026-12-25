@@ -277,3 +277,18 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 #bubble-controls:not(:has(button:not([hidden]))):has(span:empty) { display:none; }
 #bubble-controls:not(:has(span:empty)) { margin:12px 0; }
 #bubble-status { flex:1 1 155px; }
+#choir-intro { display:flow-root; padding-bottom:24px; border-bottom:1px solid var(--grid); margin-bottom:22px; }
+#choir-intro p:last-of-type { margin-bottom:28px; }
+#games:has(#choir-stage:not([hidden])) > section:not(#choir),
+#catalog:has(#choir-stage:not([hidden])) #cover,
+#games:has(#flight:not([hidden]), #sneak-stage:not([hidden]), #bubble-stage:not([hidden])) #choir { display:none; }
+#choir-stage { position:relative; margin:auto; width:min(100%, max(580px, (100dvh - 245px)*1.777)); color:#fff3d4; font-family:var(--title); }
+#choir-stage canvas { display:block; width:100%; height:auto; border-radius:18px; }
+#choir-hearts { position:absolute; left:2%; top:1%; color:#ff674d; -webkit-text-stroke:1px #fff3d4; font:clamp(24px,4vw,47px)/1.25 Georgia; }
+#choir-count, #choir-cue:not(:empty) { position:absolute; top:2%; border:2px solid #ffebc5; background:#361d30f5; box-shadow:0 2px 6px #240e2199; border-radius:80px; padding:0 2.5% 3px; font-size:clamp(15px,2.3vw,30px); font-variant-numeric:tabular-nums; }
+#choir-count { right:2%; }
+#choir-cue:not(:empty) { top:auto; bottom:4%; left:50%; transform:translateX(-50%); background:#d6bbff; color:#301e39; }
+#choir-controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+#choir-controls:not(:has(button:not([hidden]))):has(span:empty) { display:none; }
+#choir-controls:not(:has(span:empty)) { margin:12px 0; }
+#choir-status { flex:1 1 155px; }
