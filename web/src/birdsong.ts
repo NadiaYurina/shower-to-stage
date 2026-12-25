@@ -1,5 +1,5 @@
 import { Mic } from "./mic";
-import { landscape } from "./flight";
+import { landscape, loadFlight } from "./flight";
 import { chase, duration, speed } from "./chase";
 
 const get = (id:string) => document.getElementById(id)!;
@@ -38,7 +38,8 @@ async function start() {
     mic=new Mic(ctx,ctx.createGain(),p=>{
       if(p.midi!==null) { pitch=p.midi; last=p.time; }
     },()=>stop("Microphone disconnected."));
-    if(!await mic.start()) return;
+    const [ready]=await Promise.all([mic.start(),loadFlight()]);
+    if(!ready || active!==ctx) return;
   } catch(e) {
     if(active===ctx) stop((e as Error).message);
     return;
