@@ -1,3 +1,4 @@
+import "./laser";
 import "./choir-game";
 import "./bubble";
 import "./warmup";

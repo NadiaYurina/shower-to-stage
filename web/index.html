@@ -49,6 +49,26 @@
       </aside>
       <section id="warmup" data-panel="/warm-up" hidden></section>
       <section id="games" data-panel="/games" hidden>
+        <section id="laser">
+          <div id="laser-intro">
+            <span class="laser-cat" aria-hidden="true"></span>
+            <h2 data-ru="Тыгыдык">Zoomies</h2>
+            <p data-ru="Поиграй с Бешбармаком. Пой выше или ниже, чтобы двигать огонёк по вертикали. Спой тише, чтобы он ушёл влево, громче — вправо.">Play with Beshbarmak! Sing higher or lower to move the dot up or down. Sing softer to move left or louder to move right.</p>
+            <button id="laser-play" data-ru="Играть">Play</button>
+          </div>
+          <div id="laser-stage" hidden>
+            <h2 data-ru="Тыгыдык">Zoomies</h2>
+            <div id="laser-modes">
+              <button data-ru="Выше и ниже">Higher and lower</button><button data-ru="Тише и громче">Softer and louder</button>
+              <button data-ru="Наоборот">Opposites</button><button data-ru="Свободная охота">Free play</button>
+            </div>
+            <p id="laser-task"></p>
+            <canvas width="1200" height="675" aria-label="The dot follows your voice" data-ru-label="Огонёк движется за голосом"></canvas>
+            <p id="laser-hint" role="status"></p>
+            <button id="laser-start" data-ru="Начать">Start</button>
+            <button id="laser-stop" class="quiet" data-ru="К играм">Back to games</button>
+          </div>
+        </section>
         <section id="choir">
           <div id="choir-intro">
             <img src="/src/art/choir-cover.webp" width="240" height="160" alt="A fluffy brown tabby sings on a rooftop under a crescent moon" />
