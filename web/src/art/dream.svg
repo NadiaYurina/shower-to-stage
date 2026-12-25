@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 110">
+  <defs>
+    <linearGradient id="cloud" x2="0" y2="1">
+      <stop stop-color="#fffaff"/>
+      <stop offset="1" stop-color="#e0cefa"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#cloud)" stroke="#ab8dcd" stroke-width="2.5">
+    <path d="M37 78C5 84 -3 41 25 36C25 14 49 7 65 17C78 -5 116 1 119 23C151 16 161 61 131 68C124 84 99 86 87 77C73 92 46 92 37 78Z"/>
+    <circle cx="119" cy="90" r="6"/>
+    <circle cx="137" cy="104" r="3.5"/>
+  </g>
+  <g fill="none" stroke="#67418f" stroke-linejoin="round" stroke-linecap="round" stroke-width="6">
+    <path d="M35 42l22 -5 -16 32 23 -6M73 33l20 -2 -17 24 19 -2M106 29l14 2 -16 14 15 2"/>
+  </g>
+</svg>
