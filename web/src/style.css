@@ -236,8 +236,13 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 #bubble-intro, #sneak-intro { display:flow-root; padding-bottom:24px; border-bottom:1px solid var(--grid); margin-bottom:22px; }
 /* Sleeping pose in the top left of the transparent 3 × 3 game sheet. */
 .sleeping-cat {
+  position: relative;
   aspect-ratio: 418 / 260;
   background: url("./art/studio-cats.webp") no-repeat 0 10.46% / 300% auto;
+}
+.sleeping-cat::after {
+  content: ""; position: absolute; width: 36%; aspect-ratio: 16 / 11; top: -8%; right: 5%;
+  background: url("./art/dream.svg") center / contain no-repeat;
 }
 #games:has(#flight:not([hidden])) #sneak,
 #games:has(#sneak-stage:not([hidden])) #birdsong,

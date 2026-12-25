@@ -18,7 +18,7 @@ const EDGES=[590,800,905,995,1100,1200,1290,1380,1460,1560,WIDTH];
 const FIRST=720, LAST=1540, BASE=520, STEP=50;
 // The pose sheet is 2 × 2 cells of CELL px: listening, singing, happy, puzzled.
 // The paws sit 7.5% of a cell above its bottom, and the roof ridge is at y 722.
-const CELL=640, CAT=460, CAT_X=340, CAT_FEET=722+.075*CAT;
+const CELL=627, CAT=460, CAT_X=340, CAT_FEET=722+.075*CAT;
 
 const amber="#ffd27a", lavender="#d6bbff", dim="#8c74b4";
 
