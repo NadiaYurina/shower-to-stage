@@ -19,7 +19,7 @@ const tasks=[
   text("Change pitch at a steady volume. Hold the dot inside the ring.", "Меняй высоту, сохраняя громкость. Задержи огонёк в кольце."),
   text("Stay on one note. Change your volume to reach the ring.", "Пой на одной ноте. Меняй громкость, чтобы попасть в кольцо."),
   text("Sing higher and softer, then lower and louder. Catch each ring in turn.", "Пой выше и тише, затем ниже и громче. Лови кольца по очереди."),
-  text("Sing any sound and watch Beshbarmak follow the dot.", "Спой любой звук и понаблюдай за Бешбармаком. Здесь нет заданий.")
+  text("Sing any sound and watch the cat follow the dot.", "Спой любой звук и посмотри, как кот следит за огоньком. Здесь нет заданий.")
 ];
 let mode=0, stop=()=>{};
 let dir=1;
