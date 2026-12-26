@@ -8,6 +8,7 @@ The page draws the singer's pitch line and puts your own voice from the micropho
 - key change without tempo change
 - recording, a review of each take, and hints on missed notes
 - voice test: your range on a piano, your voice type, matching songs
+- English and Russian, switched at the top of the page
 - open to guests: an account is only needed for the voice test and favorites
 - admins add songs and can close a song to guests
 

@@ -1,4 +1,5 @@
 import { Breath, hiss, targets } from "./breath";
+import { say, t as translate, type Key, type Words } from "./i18n";
 import { renderBubble } from "./bubble-view";
 import bathUrl from "./art/bubble-bath.webp";
 import bell from "./effects/bell.m4a";
@@ -9,7 +10,7 @@ const stage=el("stage"), status=el("status"), stop=el("stop"), again=el("again")
 const canvas=stage.querySelector("canvas")!;
 const timer=stage.querySelector("time")!;
 const c=canvas.getContext("2d")!;
-let exit:(message?:string)=>void=()=>{};
+let exit:(message?:Words)=>void=()=>{};
 
 async function play(){
   exit();
@@ -29,17 +30,17 @@ async function play(){
     release();
     stage.hidden=stop.hidden=again.hidden=true;
     el("intro").hidden=false;
-    status.textContent=message;
+    say(status,message);
   };
   stop.onclick=()=>exit();
-  stop.textContent="Stop";
+  say(stop,()=>translate("Stop"));
   el("intro").hidden=again.hidden=true;
   stage.hidden=stop.hidden=false;
   el("hearts").textContent="♥♥♥";
   el("count").textContent="1 / 12";
-  timer.textContent="0.0 / 4 s";
-  el("cue").textContent="";
-  status.textContent="Waiting for microphone…";
+  say(timer,()=>translate("{time} / {target} s",{time:"0.0",target:targets[0]}));
+  say(el("cue"),"");
+  say(status,()=>translate("Waiting for microphone…"));
   try {
     await Promise.all([ctx.resume(),bath.decode()]);
     if(closed)return;
@@ -49,9 +50,9 @@ async function play(){
       noiseSuppression:false, autoGainControl:false, echoCancellation:false
     }});
     if(closed){release();return}
-    stream.getAudioTracks()[0].onended=()=>exit("Microphone disconnected.");
+    stream.getAudioTracks()[0].onended=()=>exit(()=>translate("Microphone disconnected."));
   } catch {
-    if(!closed)exit("Couldn’t start. Allow microphone access and try again.");
+    if(!closed)exit(()=>translate("Couldn’t start. Allow microphone access and try again."));
     return;
   }
   const analyser=ctx.createAnalyser();
@@ -62,7 +63,7 @@ async function play(){
   let last=ctx.currentTime, floor=.0004;
   const start=last;
   const samples:number[]=[];
-  status.textContent="Listening to the room… Stay quiet for a moment.";
+  say(status,()=>translate("Listening to the room… Stay quiet for a moment."));
   function tick(){
     const t=ctx.currentTime, dt=Math.min(.1,t-last);
     last=t;
@@ -82,20 +83,21 @@ async function play(){
         fx.currentTime=0;
         void fx.play().catch(()=>{});
       }
-      const cue=s.phase!=="blow"?"":s.release?"Release!":s.pressure>.12?"Softer…":"";
-      el("cue").textContent=cue;
+      const cue:Key|""=s.phase!=="blow"?"":s.release?"Release!":s.pressure>.12?"Softer…":"";
+      say(el("cue"),cue && (()=>translate(cue)));
       el("hearts").textContent="♥".repeat(s.hearts)+"♡".repeat(3-s.hearts);
       el("count").textContent=(s.round+1)+" / "+targets.length;
-      timer.textContent=(s.phase==="ready"?"0.0":(Math.floor(s.elapsed*10)/10).toFixed(1))+" / "+s.target+" s";
-      const message=s.phase==="ready"?"Start a steady “sss” when ready.":s.phase==="blow"?cue||"Keep it steady…":
-        s.phase==="won"?"All 12 bubbles released!":s.phase==="lost"?"Out of hearts. "+s.round+" of 12 bubbles released.":s.hint;
-      if(status.textContent!==message)status.textContent=message;
+      const time=s.phase==="ready"?"0.0":(Math.floor(s.elapsed*10)/10).toFixed(1), {target,round}=s;
+      say(timer,()=>translate("{time} / {target} s",{time,target}));
+      const message:Key|""=s.phase==="ready"?"Start a steady “sss” when ready.":s.phase==="blow"?cue||"Keep it steady…":
+        s.phase==="won"?"All 12 bubbles released!":s.phase==="lost"?"Out of hearts. {n} of 12 bubbles released.":s.hint;
+      say(status,message && (()=>translate(message,{n:round})));
     }
     renderBubble(c,bath,s,t);
     if(s.done){
       release();
       again.hidden=false;
-      stop.textContent="Back";
+      say(stop,()=>translate("Back"));
     } else frame=requestAnimationFrame(tick);
   }
   tick();

@@ -1,7 +1,8 @@
+import { english } from "./i18n";
 import { KeyError, KeyShift, SETTLE_SECONDS } from "./key";
 import { log } from "./log";
 
-const NO_SOUND = "The browser did not start the sound. Check that sound is allowed for this page and reload it.";
+const NO_SOUND = english("The browser did not start the sound. Check that sound is allowed for this page and reload it.");
 
 /** How many times we try to bring interrupted sound back. */
 const RECOVERIES = 3;
@@ -85,7 +86,7 @@ export class Player {
         if (!response.ok) throw new Error(`${url}: ${response.status}`);
         return this.ctx.decodeAudioData(await response.arrayBuffer());
       }),
-    ), "the sound did not load within a minute, reload the page");
+    ), english("the sound did not load within a minute, reload the page"));
     if (id !== this.loading) return false;
     this.buffers = buffers;
     return true;

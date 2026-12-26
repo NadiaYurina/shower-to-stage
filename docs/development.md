@@ -24,6 +24,7 @@ cd web && API=http://localhost:3000 npm run dev -- --port 5178    # in another w
 
 ```bash
 node --test server/tests/*.test.mjs                  # the server
+node web/tests/language.mjs                          # every text has a Russian translation
 cd web && npm run build && npx playwright install    # the page and browsers
 node tests/site.mjs webkit                           # the whole path in a browser
 ```

@@ -1,3 +1,4 @@
+import type { Key } from "./i18n.ts";
 import { MAX_KEY } from "./song.ts";
 
 export interface SongVoice { name: string; /** The lowest, the middle and the highest note. */ range: [number, number, number] | null }
@@ -122,7 +123,7 @@ export class VoiceMeter {
 const middle = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]!;
 
 export interface VoiceType {
-  name: string; about: string; songs: string; example: string;
+  name: Key; about: Key; songs: Key; example: Key;
   /** The usual range for the piano. */
   usual: [number, number];
   /** What to expect from an untrained person: the lower, comfortable and upper notes. */

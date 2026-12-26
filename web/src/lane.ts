@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n";
 import { isHit, type Judged } from "./take";
 import { frameAt, noteName, pitchBetween, pitchRange, type Song, type Voice, type Word } from "./song";
 
@@ -190,7 +191,7 @@ export class Lane {
     if (singer.off === null || isHit(singer.off)) return;
     ctx.font = "700 17px 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(singer.off < 0 ? "▲ higher" : "▼ lower", head - 20, y(singer.midi));
+    ctx.fillText(translate(singer.off < 0 ? "▲ higher" : "▼ lower"), head - 20, y(singer.midi));
     ctx.textAlign = "left";
   }
 }

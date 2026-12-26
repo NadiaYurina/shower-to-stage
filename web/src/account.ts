@@ -1,4 +1,5 @@
 import { api, type User } from "./api";
+import { known, say, t, trouble, type Key } from "./i18n";
 
 type Find = <T extends HTMLElement>(id: string) => T;
 
@@ -6,26 +7,28 @@ type Find = <T extends HTMLElement>(id: string) => T;
 export interface Session { user: User | null; setup: boolean }
 
 /** Prepares the sign-in form. The returned function shows it and says why it is needed. */
-export function signForm($: Find, { setup }: Session, done: (user: User) => void): (why: string) => void {
+export function signForm($: Find, { setup }: Session, done: (user: User) => void): (why: Key | "") => void {
   const form = $<HTMLFormElement>("sign");
-  let joining = setup, reason = "";
+  let joining = setup, reason: Key | "" = "";
   const code = $<HTMLInputElement>("sign-code"), password = $<HTMLInputElement>("sign-password"), submit = $<HTMLButtonElement>("sign-go");
   const show = () => {
-    $("sign-title").textContent = joining ? (setup ? "First sign-in: admin" : "Sign up") : "Sign in";
-    $("sign-about").textContent = setup && joining ? "The code for the first admin is in the server log or in the SETUP_CODE variable." : reason;
+    const title: Key = joining ? (setup ? "First sign-in: admin" : "Sign up") : "Sign in|title", go: Key = joining ? "Create account" : "Log in", other: Key = joining ? "I already have an account" : "Create account";
+    const about: Key | "" = setup && joining ? "The code for the first admin is in the server log or in the SETUP_CODE variable." : reason;
+    say($("sign-title"), () => t(title));
+    say($("sign-about"), about && (() => t(about)));
     $("sign-code-row").hidden = !joining || !setup;
     code.required = !$("sign-code-row").hidden;
     password.autocomplete = joining ? "new-password" : "current-password";
     password.minLength = joining ? 8 : 1;
-    submit.textContent = joining ? "Create account" : "Log in";
-    $("sign-other").textContent = joining ? "I already have an account" : "Create account";
-    $("sign-error").textContent = "";
+    say(submit, () => t(go));
+    say($("sign-other"), () => t(other));
+    say($("sign-error"), "");
   };
   $("sign-other").addEventListener("click", () => { joining = !joining; show(); });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     submit.disabled = true;
-    $("sign-error").textContent = "";
+    say($("sign-error"), "");
     try {
       const data = { name: $<HTMLInputElement>("sign-name").value, password: password.value, ...(joining && setup && { code: code.value }) };
       const { user } = await api<{ user: User }>("POST", joining ? "register" : "login", data);
@@ -34,7 +37,7 @@ export function signForm($: Find, { setup }: Session, done: (user: User) => void
       setup = false;
       done(user);
     } catch (error) {
-      $("sign-error").textContent = (error as Error).message;
+      say($("sign-error"), trouble(error));
     } finally {
       submit.disabled = false;
     }
@@ -48,7 +51,7 @@ export function signForm($: Find, { setup }: Session, done: (user: User) => void
 
 /** Name, sign-out and password change on the home page. */
 export function showAccount($: Find, user: User): void {
-  $("me-name").textContent = user.name;
+  say($("me-name"), user.name);
   $("me-admin").hidden = user.role !== "admin";
   $("me").hidden = false;
   $("me-in").hidden = true;
@@ -57,7 +60,7 @@ export function showAccount($: Find, user: User): void {
       await api("POST", "logout", {});
       location.replace("/");
     } catch (error) {
-      $("me-name").textContent = `You are still signed in. ${(error as Error).message}`;
+      say($("me-name"), () => t("You are still signed in. {why}", { why: known((error as Error).message) }));
     }
   });
   const form = $<HTMLFormElement>("password-form");
@@ -67,9 +70,9 @@ export function showAccount($: Find, user: User): void {
     try {
       await api("POST", "me/password", { old: $<HTMLInputElement>("password-old").value, password: $<HTMLInputElement>("password-new").value });
       form.reset();
-      $("password-note").textContent = "Password changed. Sign in again on your other devices.";
+      say($("password-note"), () => t("Password changed. Sign in again on your other devices."));
     } catch (error) {
-      $("password-note").textContent = (error as Error).message;
+      say($("password-note"), trouble(error));
     }
   });
 }

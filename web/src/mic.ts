@@ -1,10 +1,11 @@
 import workletUrl from "./capture.worklet.js?url&no-inline";
 import { DelayMeter } from "./delay";
 import { EchoCanceller } from "./echo";
+import { english, type Key } from "./i18n";
 import { PitchTracker, type HeardPoint } from "./pitch";
 import type { SoundBlock } from "./recorder";
 
-const REASONS: Record<string, string> = {
+const REASONS: Record<string, Key> = {
   NotAllowedError: "No access to the microphone. Allow it for this page in the browser settings.",
   NotFoundError: "No microphone found. Connect one and try again.",
   NotReadableError: "The microphone is used by another program.",
@@ -72,7 +73,7 @@ export class Mic {
   /** Returns false if the microphone was turned off while waiting. */
   async start(): Promise<boolean> {
     if (this.state !== "off") return false;
-    if (!navigator.mediaDevices) throw new Error("Browsers allow the microphone only on https or localhost pages.");
+    if (!navigator.mediaDevices) throw new Error(english("Browsers allow the microphone only on https or localhost pages."));
     const request = ++this.request;
     this.state = "pending";
     let stream: MediaStream | null = null;
@@ -97,13 +98,13 @@ export class Mic {
       if (stream) release(stream);
       if (request !== this.request) return false;
       this.stop();
-      throw new Error(REASONS[(error as Error).name] ?? `The microphone did not start: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(REASONS[(error as Error).name] ?? english("The microphone did not start: {why}", { why: error instanceof Error ? error.message : String(error) }));
     }
   }
 
   private connect(stream: MediaStream, request: number): void {
     const track = stream.getAudioTracks()[0];
-    if (track?.readyState !== "live") throw new Error("it was disconnected");
+    if (track?.readyState !== "live") throw new Error(english("it was disconnected"));
     const source = this.ctx.createMediaStreamSource(stream);
     const capture = new AudioWorkletNode(this.ctx, "capture", { numberOfInputs: 2, channelCount: 2, channelCountMode: "explicit" });
     // Without a path to the output the browser may not run the node; the volume is zero, so the singer does not hear themselves.

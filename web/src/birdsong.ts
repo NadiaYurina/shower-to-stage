@@ -1,3 +1,4 @@
+import { say, t, trouble, type Key, type Words } from "./i18n";
 import { Mic } from "./mic";
 import { landscape, loadFlight } from "./flight";
 import { chase, duration, speed } from "./chase";
@@ -12,7 +13,7 @@ let frame = 0;
 let finishTimer = 0;
 const hud=get("flight-hud");
 const lead=get("lead") as HTMLMeterElement;
-function stop(message="") {
+function stop(message:Words="") {
   hud.hidden=true;
   clearTimeout(finishTimer);
   cancelAnimationFrame(frame);
@@ -22,14 +23,14 @@ function stop(message="") {
   active=undefined;
   canvas.hidden=get("stop-flight").hidden=true;
   get("bird-intro").hidden=get("hum").hidden=false;
-  status.textContent=message;
+  say(status,message);
 }
 async function start() {
   const advance=chase();
   get("bird-intro").hidden=get("hum").hidden=true;
   canvas.hidden=get("stop-flight").hidden=false;
   const draw=landscape(canvas);
-  status.textContent="Waiting for microphone…";
+  say(status,()=>t("Waiting for microphone…"));
   const ctx=active=new AudioContext();
   let pitch:number|null=null, last=-1, root:number|undefined;
   try {
@@ -37,11 +38,11 @@ async function start() {
     if(active!==ctx) return;
     mic=new Mic(ctx,ctx.createGain(),p=>{
       if(p.midi!==null) { pitch=p.midi; last=p.time; }
-    },()=>stop("Microphone disconnected."));
+    },()=>stop(()=>t("Microphone disconnected.")));
     const [ready]=await Promise.all([mic.start(),loadFlight()]);
     if(!ready || active!==ctx) return;
   } catch(e) {
-    if(active===ctx) stop((e as Error).message);
+    if(active===ctx) stop(trouble(e));
     return;
   }
   let previous=ctx.currentTime;
@@ -65,18 +66,20 @@ async function start() {
     const seconds=Math.min(duration,Math.floor(state.distance));
     get("hearts").textContent="♥".repeat(state.lives)+"♡".repeat(3-state.lives);
     lead.value=state.lead;
-    get("elapsed").textContent=seconds+" / 60 s";
-    if(state.result) {
+    say(get("elapsed"),()=>t("{time} / {target} s",{time:seconds,target:duration}));
+    const {result}=state;
+    if(result) {
       mic?.stop();
       mic=undefined;
-      const message=state.result+" · "+seconds+"s";
-      status.textContent=message;
+      const message=()=>t(result)+" · "+t("{n}s",{n:seconds});
+      say(status,message);
       finishTimer=window.setTimeout(()=>stop(message),900);
       return;
     }
-    status.textContent=!state.started ? "Hold “ah” to take off" :
+    const hint:Key=!state.started ? "Hold “ah” to take off" :
       !state.live ? "Hum to fly" :
       state.hit ? "Ouch! One heart lost" : state.direction || "Keep humming";
+    say(status,()=>t(hint));
     frame=requestAnimationFrame(tick);
   }
   tick();
@@ -86,6 +89,5 @@ get("stop-flight").onclick=()=>stop();
 addEventListener("hashchange",()=>stop());
 addEventListener("pagehide",()=>stop());
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden && active) stop("Flight stopped.");
-
+  if(document.hidden && active) stop(()=>t("Flight stopped."));
 });

@@ -27,6 +27,7 @@
     <section id="catalog" hidden>
       <header id="masthead">
         <button id="theme" class="link">Light theme</button>
+        <button id="language" class="link" lang="ru">Русский</button>
         <a id="me-in" class="back" href="#/sign">Sign in</a>
         <div id="me" hidden><span id="me-name"></span><a id="me-admin" href="#/admin" hidden>Songs and people</a><button id="me-password" class="link">Change password</button><button id="me-out" class="link">Log out</button></div>
       </header>
@@ -68,21 +69,21 @@
         <section id="laser">
           <div id="laser-intro">
             <span class="laser-cat" aria-hidden="true"></span>
-            <h2 data-ru="Тыгыдык">Zoomies</h2>
-            <p data-ru="Помоги коту поймать огонёк. Пой выше или ниже, чтобы двигать огонёк по вертикали. Спой тише, чтобы он ушёл влево, громче — вправо.">Guide the laser dot with your voice and watch the cat chase it. Sing higher or lower to move the dot up or down. Sing softer to move left or louder to move right.</p>
-            <button id="laser-play" data-ru="Играть">Play</button>
+            <h2>Zoomies</h2>
+            <p>Guide the laser dot with your voice and watch the cat chase it. Sing higher or lower to move the dot up or down. Sing softer to move left or louder to move right.</p>
+            <button id="laser-play">Play</button>
           </div>
           <div id="laser-stage" hidden>
-            <h2 data-ru="Тыгыдык">Zoomies</h2>
+            <h2>Zoomies</h2>
             <div id="laser-modes">
-              <button data-ru="Выше и ниже">Higher and lower</button><button data-ru="Тише и громче">Softer and louder</button>
-              <button data-ru="Наоборот">Opposites</button><button data-ru="Свободная охота">Free play</button>
+              <button>Higher and lower</button><button>Softer and louder</button>
+              <button>Opposites</button><button>Free play</button>
             </div>
             <p id="laser-task"></p>
-            <canvas width="1200" height="675" aria-label="The dot follows your voice" data-ru-label="Огонёк движется за голосом"></canvas>
+            <canvas width="1200" height="675" aria-label="The dot follows your voice"></canvas>
             <p id="laser-hint" role="status"></p>
-            <button id="laser-start" data-ru="Начать">Start</button>
-            <button id="laser-stop" class="quiet" data-ru="К играм">Back to games</button>
+            <button id="laser-start">Start</button>
+            <button id="laser-stop" class="quiet">Back to games</button>
           </div>
         </section>
         <section id="choir">

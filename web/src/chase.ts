@@ -1,3 +1,5 @@
+import type { Key } from "./i18n.ts";
+
 export const duration = 60;
 export const speed = .11;
 
@@ -67,14 +69,14 @@ export function chase() {
       if(y-radius<top || y+radius>bottom) bump(at);
     }
     const next=obstacles.find(b=>b.at>=distance && !hits.has(b.at));
-    let direction="";
+    let direction:Key|""="";
     if(next && next.at-distance<3) {
       const safeBottom=Math.min(next.bottom, floor);
       if(y+radius>safeBottom) direction="Higher ↑";
       else if(y-radius<next.top && next.top+2*radius<safeBottom) direction="Lower ↓";
       else direction="Hold steady";
     }
-    const result=lives<=0 ? "Out of hearts" : lead<=0 ? "The cat caught you" :
+    const result:Key|""=lives<=0 ? "Out of hearts" : lead<=0 ? "The cat caught you" :
       distance>=duration ? "You made it across the city!" : "";
     return {lives,lead,hit:flash>0,direction,result,distance,y,started,live};
   };

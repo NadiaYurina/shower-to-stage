@@ -155,7 +155,7 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 .rows li { border: 1px solid var(--grid); display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--panel); border-radius: 10px; }
 .rows li > :first-child { margin-right: auto; }
 .rows small { color: var(--dim); }
-.rows button.quiet { background: var(--panel); padding: 6px 12px; min-width: 0; font-weight: 400; }
+.rows button.quiet { background: var(--panel); padding: 6px 12px; min-width: min-content; font-weight: 400; }
 #voice-past { color: var(--dim); }
 #voice-past ul { margin: 6px 0 0; }
 #signed-out { margin: 0; padding: 10px 14px; background: var(--panel); border-radius: 10px; color: var(--text); }
@@ -190,7 +190,8 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 #sections { display: flex; flex-shrink: 0; justify-content: center; margin-top: -20px; border-bottom: 1px solid var(--grid); gap: clamp(14px, 3vw, 40px); }
 #sections a { color: var(--dim); text-decoration: none; font-weight: 700; padding: 9px 0; }
 #sections a:hover, #sections [aria-current] { color: var(--voice); box-shadow: inset 0 -2px var(--voice); }
-#theme { margin-right: auto; font-size: 14px; }
+#theme, #language { font-size: 14px; }
+#language { margin-right: auto; }
 #me, #me-in { margin-left: 12px; }
 #me { font-size: 13px; }
 #cover { display: flex; align-items: center; justify-content: space-evenly; border-bottom: 1px solid var(--grid); flex-shrink: 0; }
@@ -214,7 +215,8 @@ form input:not([type="range"]) { font: inherit; color: var(--text); background: 
 @media (max-width: 900px) {
   #sections { margin-top: -14px; width: 100%; justify-content: space-between; gap: 4px; font-size: clamp(12px,3vw,16px); }
   #masthead { gap: 4px; padding: 4px 0 8px; }
-  #me { max-width: 65%; gap: 0 10px; font-size: 12px; }
+  #me { max-width: 50%; margin-left: 0; gap: 0 10px; font-size: 12px; }
+  #language { margin-left: 8px; }
   #catalog { gap: 14px; }
   #found { flex: 1 1 100%; order: 2; }
   #tools h2 { font-size: 24px; }

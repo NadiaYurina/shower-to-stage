@@ -1,3 +1,5 @@
+import type { Key } from "./i18n.ts";
+
 export const targets = [4,5,6,8,10,12,15,18,20,23,26,30];
 
 // Compare the hiss band with both the room and the lower voice frequencies.
@@ -17,7 +19,7 @@ export class Breath {
   elapsed=0;
   phase:"ready"|"blow"|"float"|"burst"|"won"|"lost"="ready";
   age=0;
-  hint="";
+  hint:Key|""="";
   pressure=0;
   private quiet=0;
   private baseline=0;

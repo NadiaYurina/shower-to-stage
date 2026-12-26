@@ -1,3 +1,4 @@
+import { say, t, trouble, type Words } from "./i18n";
 import { Mic } from "./mic";
 import { route, sneak, softInput, softThreshold, softClarity } from "./sneak";
 import { loadRoom, roomView } from "./room";
@@ -10,6 +11,9 @@ const zone=document.querySelector<HTMLElement>("#sound-track i")!;
 const dot=document.querySelector<HTMLElement>("#sound-track b")!;
 const sounds=import.meta.glob("./effects/*.m4a",{eager:true,query:"?url",import:"default"}) as Record<string,string>;
 let cleanup: (()=>void)|undefined;
+// The result is drawn on the canvas, and after the end nothing else redraws it.
+let redraw=()=>{};
+addEventListener("language",()=>redraw());
 
 async function start() {
   cleanup?.();
@@ -21,28 +25,29 @@ async function start() {
   const path=route(), advance=sneak(path), draw=roomView(canvas,path);
   const mic=new Mic(ctx,bus,p=>{
     if(listening && !paused) input.push(p.time,p.level,p.midi!==null);
-  },()=>closeGame("Microphone disconnected."),softThreshold,softClarity);
+  },()=>closeGame(()=>t("Microphone disconnected.")),softThreshold,softClarity);
   function release() {
+    redraw=()=>{};
     cancelAnimationFrame(frame);
     mic.stop();
     void ctx.close();
   }
   cleanup=release;
-  function closeGame(message="") {
+  function closeGame(message:Words="") {
     if(cleanup!==release) return;
     release();
     cleanup=undefined;
     intro.hidden=false;
     stage.hidden=stop.hidden=again.hidden=true;
-    status.textContent=message;
+    say(status,message);
   }
   intro.hidden=again.hidden=pause.hidden=true;
   stage.hidden=stop.hidden=false;
-  stop.textContent="Stop";
+  say(stop,()=>t("Stop"));
   stop.onclick=()=>closeGame();
   pause.textContent="Ⅱ";
-  pause.setAttribute("aria-label","Pause");
-  status.textContent="Waiting for microphone…";
+  say(pause,()=>t("Pause"),"aria-label");
+  say(status,()=>t("Waiting for microphone…"));
   const clips=new Map<string,AudioBuffer>();
   function play(name:string) {
     const buffer=clips.get(name);
@@ -75,7 +80,7 @@ async function start() {
     const [ready]=await Promise.all([mic.start(),loadEffects()]);
     if(!ready || cleanup!==release) return;
   } catch(error) {
-    closeGame((error as Error).message);
+    closeGame(trouble(error));
     return;
   }
   listening=true;
@@ -90,7 +95,7 @@ async function start() {
         cancelAnimationFrame(frame);
         mic.stop();
         await ctx.suspend();
-        status.textContent="Paused";
+        say(status,()=>t("Paused"));
       } else {
         await ctx.resume();
         if(cleanup!==release || !await mic.start()) return;
@@ -100,9 +105,9 @@ async function start() {
         tick();
       }
       pause.textContent=paused?"▶":"Ⅱ";
-      pause.setAttribute("aria-label",paused?"Resume":"Pause");
+      say(pause,()=>t(paused?"Resume":"Pause"),"aria-label");
     } catch(error) {
-      closeGame((error as Error).message);
+      closeGame(trouble(error));
     } finally { pause.disabled=false; }
   };
   function tick() {
@@ -121,14 +126,14 @@ async function start() {
     zone.style.left=s.low*100+"%";
     zone.style.width=(s.high-s.low)*100+"%";
     dot.style.left=volume*100+"%";
-    const hint=!input.ready ? "Stay quiet for a moment…" : s.started && !s.result ? path[s.index].name+" · "+s.hint : s.hint;
-    if(status.textContent!==hint) status.textContent=hint;
+    say(status,()=>!input.ready ? t("Stay quiet for a moment…") : (s.started && !s.result ? t(path[s.index].name)+" · " : "")+t(s.hint));
     if(s.result) {
       finished=true;
       mic.stop();
       pause.hidden=true;
       again.hidden=false;
-      stop.textContent="Back";
+      say(stop,()=>t("Back"));
+      redraw=()=>draw(s,now);
       bus.gain.setTargetAtTime(0,now+1.6,.1);
       return;
     }
